@@ -2,7 +2,7 @@
 
 This is a Google Apps Script Web App for recording and monitoring EHP / NHIP / INV change requests. The Google Sheet is the single source of truth.
 
-- **Constitution (highest authority)**: `.specify/memory/constitution.md` (v7.3.0)
+- **Constitution (highest authority)**: `.specify/memory/constitution.md` (v7.4.0)
 - **Active feature**: `specs/001-ehp-change-request-tracker/` (spec, plan, research, data-model, contracts, quickstart)
 
 ## Communication
@@ -11,7 +11,7 @@ This is a Google Apps Script Web App for recording and monitoring EHP / NHIP / I
 
 ## Stack
 
-- Apps Script V8, **standalone** project, which opens the sheet with `openById(ScriptProperties.SPREADSHEET_ID)`. It has two projects: TEST (points at the `[TEST]` copy) and PROD. One project serves several sheets: `?app=ehpv2` on the URL uses `SPREADSHEET_ID_EHPV2` (see `Config.APPS`; the client sends the key with every call through `Api_run`). The UI is `HtmlService` with vanilla JS and SVG charts. Node 22 is used for tooling only.
+- Apps Script V8, **standalone** project, which opens the sheet with `openById(ScriptProperties.SPREADSHEET_ID)`. It has two projects: TEST (points at the `[TEST]` copy) and PROD. One project serves several sheets (`Config.APPS`; the client sends the sheet key with every call through `Api_run`). The main app shows the main sheet and the EHPv2 sheet (`SPREADSHEET_ID_EHPV2`) together: platform EHPv2 lives in the EHPv2 sheet, each row knows its sheet (`row.src`), and a platform change across sheets moves the row (`Api_moveRequest`). The UI is `HtmlService` with vanilla JS and SVG charts. Node 22 is used for tooling only.
 - ⚠ **Never push to, deploy, or edit the sheet's bound script project.** It hosts the LINE bot "แมวส้ม" (doGet/doPost, anonymous). Its IDs are listed in `scripts/bound-script-ids.txt`. Never commit the bot's code, because it contains a LINE token.
 - Layers: `src/shared/Domain.js` (pure rules, shared by server, client, and tests) → `src/server/Repo.js` (sheet I/O) → `src/server/Code.js` (thin `Api_*`) → `src/client/` (components and views).
 - `scripts/build.mjs` builds `src/` into `dist/` (pushed with clasp) and `preview/` (local E2E with a mocked `google.script.run`).

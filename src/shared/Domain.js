@@ -1618,6 +1618,7 @@ var Domain = (function () {
   function logLine(e) {
     if (e.action === 'CREATE') return 'เพิ่มรายการใหม่';
     if (e.action === 'DELETE') return 'ลบรายการ';
+    if (e.action === 'MOVE') return 'ย้ายไปชีตอื่น ' + clean(e.column);
     if (e.action === 'RESTORE') return 'กู้คืนรายการ';
     if (e.action === 'TAIGA_PUSH') return 'ส่งสถานะไป Taiga: ' + orEmpty(e.from) + ' → ' + orEmpty(e.to);
     if (e.action === 'UPDATE') return clean(e.column) + ': ' + orEmpty(e.from) + ' → ' + orEmpty(e.to);

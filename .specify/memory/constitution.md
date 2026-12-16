@@ -1,7 +1,12 @@
 <!--
 SYNC IMPACT REPORT
 ==================
-Version change: 7.2.0 → 7.3.0 (MINOR: one project may serve more than one sheet: ?app=<key> on the web app URL picks
+Version change: 7.3.0 → 7.4.0 (MINOR: the main app shows the main sheet and the EHPv2 sheet together. Items with
+platform EHPv2 are written to the EHPv2 sheet, all others to the main sheet; changing an item's platform across that
+line moves the row (add to the other sheet with its next ลำดับ, then Repo.remove with the usual checks, logged as
+MOVE and never offered for restore). Writes to the EHPv2 sheet are allowed by the main sheet's _app_allowed plus edit
+rights on the EHPv2 sheet. One platform choice applies to every page. PM decision 2026-12-16.)
+Previous: 7.2.0 → 7.3.0 (MINOR: one project may serve more than one sheet: ?app=<key> on the web app URL picks
 the sheet (each key has its own Script Property, e.g. SPREADSHEET_ID_EHPV2); an unknown key opens nothing and never
 falls back to the main sheet. Only the main sheet has แมวส้ม, so other apps show no LINE panel and queue nothing.
 Every other rule applies to each sheet. User request 2026-12-16.)
@@ -145,6 +150,7 @@ Follow-up TODOs: none.
 
 - Stack: **Google Apps Script Web App** (`HtmlService`) เป็น **project แบบ standalone แยกจาก project ที่ผูกกับชีต** และเปิดชีตด้วย `SpreadsheetApp.openById()` โดยอ่าน Spreadsheet ID จาก Script Properties (`SPREADSHEET_ID`) เพื่อให้ project ทดสอบชี้ไปที่สำเนา และ project จริงชี้ไปที่ชีตจริง โดยใช้โค้ดชุดเดียวกัน
 - **หลายชีตในโปรเจกต์เดียว** (2026-12-16): ลิงก์แอปที่มี `?app=<key>` ใช้ชีตของ key นั้น (เช่น `?app=ehpv2` อ่าน ID จาก `SPREADSHEET_ID_EHPV2`) ทุกการเรียก server ต้องส่ง key นี้ไปด้วย key ที่ไม่รู้จักหรือยังไม่ได้ตั้ง ID ต้องไม่เปิดชีตใดเลย ห้ามถอยไปใช้ชีตหลัก cache และข้อมูลที่จำไว้ในเบราว์เซอร์ต้องแยกตาม key กฎทุกข้อในเอกสารนี้ใช้กับทุกชีต และชีตที่ไม่มีแมวส้มต้องไม่แสดงหรือส่งแจ้งเตือน LINE
+- **แอปหลักแสดงสองชีตรวมกัน** (2026-12-16): งานที่แพลตฟอร์มเป็น EHPv2 อยู่ในชีต EHPv2 งานแพลตฟอร์มอื่นอยู่ในชีตหลัก ทุกการเขียนต้องไปที่ชีตของแถวนั้นเอง (`row.src`) การเปลี่ยนแพลตฟอร์มข้ามเส้นนี้คือ **การย้ายแถว**: เพิ่มในชีตปลายทางด้วย max+1 ของชีตนั้นก่อน แล้วลบจากชีตต้นทางผ่าน `Repo.remove` (ตรวจ ลำดับ + ทั้งแถว, บันทึก snapshot เป็น `MOVE` ใน `_app_log` และไม่นำไปกู้คืน) ถ้าลบไม่สำเร็จต้องเอาแถวที่เพิ่งเพิ่มออก สิทธิ์เขียนชีต EHPv2 ใช้รายชื่อ `_app_allowed` ของชีตหลัก (จัดการที่เดียว) ร่วมกับสิทธิ์แก้ไขชีต EHPv2
 - **ห้ามแตะต้อง project ที่ผูกกับชีต** (ซึ่งมีบอท LINE "แมวส้ม" อยู่) ห้าม push, pull เพื่อแก้ไข หรือ deploy ทับ project นั้น
 - ไฟล์โค้ดใน Apps Script แยกตามหน้าที่ได้หลายไฟล์ เพื่อให้เป็นไปตาม Principle XI–XII โดยมีโครงหลักดังนี้:
   - `.gs` ฝั่ง server: `Code.gs` (entry point: `doGet` และฟังก์ชันที่ UI เรียก), ไฟล์ domain (กฎธุรกิจที่ไม่มี I/O), และไฟล์ data-access (อ่านและเขียนชีต)
@@ -325,4 +331,4 @@ Follow-up TODOs: none.
 - ทุก plan และทุก review ต้องตรวจว่าเป็นไปตาม constitution นี้ ความซับซ้อนที่ไม่มีเหตุผลรองรับจะทำให้รวมงานไม่ได้
 - คำแนะนำสำหรับ agent อยู่ใน `CLAUDE.md` และต้องสอดคล้องกับเอกสารนี้เสมอ
 
-**Version**: 7.3.0 | **Ratified**: 2026-11-11 | **Last Amended**: 2026-12-16
+**Version**: 7.4.0 | **Ratified**: 2026-11-11 | **Last Amended**: 2026-12-16

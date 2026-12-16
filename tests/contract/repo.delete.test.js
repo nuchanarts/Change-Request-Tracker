@@ -124,3 +124,37 @@ describe('remove (delete a row)', () => {
     expect(main.writes).toEqual([]);
   });
 });
+
+// Moving an item to another sheet (EHP ↔ EHPv2, 2026-12-16): the source row is removed with the same checks,
+// but logged as MOVE (with where it went) so it is not offered for restore — the item lives on in the other sheet.
+describe('remove with movedTo (move to another sheet)', () => {
+  it('deletes the row and logs MOVE with the destination, keeping the full snapshot', () => {
+    const res = repo.remove(
+      { rowNumber: 3, seq: 2, snapshot: snapshotOf(3), movedTo: 'EHPv2 #7' },
+      'e@x.com',
+    );
+    expect(res).toEqual({ ok: true, data: { rowNumber: 3, seq: 2 } });
+    const entry = ss.getSheetByName(Config.SHEETS.log).cells[1];
+    expect(entry.slice(0, 6)).toEqual(['11/11/2026 10:00:00', 'e@x.com', 'MOVE', 3, 2, '(ย้ายไป EHPv2 #7)']);
+    expect(JSON.parse(entry[6])['รายละเอียด']).toBe('งาน 2');
+  });
+
+  it('a moved item is not in the restore list, and its history shows no JSON', () => {
+    repo.remove({ rowNumber: 3, seq: 2, snapshot: snapshotOf(3), movedTo: 'EHPv2 #7' }, 'e@x.com');
+    expect(repo.listDeleted()).toEqual([]);
+    const h = repo.history(2);
+    expect(h[0]).toMatchObject({ action: 'MOVE', column: '(ย้ายไป EHPv2 #7)', from: '', to: '' });
+  });
+
+  it('still refuses on a conflict, moving nothing', () => {
+    const snap = snapshotOf(3);
+    main.cells[2][col('status') - 1] = 'กำลังทดสอบ';
+    expect(
+      repo.remove({ rowNumber: 3, seq: 2, snapshot: snap, movedTo: 'EHPv2 #7' }, 'e@x.com'),
+    ).toMatchObject({
+      ok: false,
+      code: 'CONFLICT',
+    });
+    expect(main.deletes).toBeUndefined();
+  });
+});

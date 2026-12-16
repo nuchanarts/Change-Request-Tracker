@@ -538,7 +538,20 @@ function makeRepo(deps) {
         if (clean(h)) saved[clean(h)] = line[c];
       });
       sh.deleteRow(rowNumber); // throws on failure → nothing is logged as deleted
-      writeLog([[deps.nowText(), email, 'DELETE', rowNumber, seq, '(ทั้งแถว)', JSON.stringify(saved), '']]);
+      // movedTo: the item now lives in another sheet (EHP ↔ EHPv2), so it is logged as MOVE and never offered for restore
+      var moved = req.movedTo ? String(req.movedTo).slice(0, 60) : '';
+      writeLog([
+        [
+          deps.nowText(),
+          email,
+          moved ? 'MOVE' : 'DELETE',
+          rowNumber,
+          seq,
+          moved ? '(ย้ายไป ' + moved + ')' : '(ทั้งแถว)',
+          JSON.stringify(saved),
+          '',
+        ],
+      ]);
       if (deps.cache) deps.cache.remove(C.CACHE_KEYS.options);
       return C.ok({ rowNumber: rowNumber, seq: seq });
     });
@@ -564,7 +577,7 @@ function makeRepo(deps) {
     for (var i = rows.length - 1; i >= 0 && out.length < C.HISTORY_LIMIT; i--) {
       var r = rows[i];
       if (toInt(r[4]) !== want) continue;
-      var whole = r[2] === 'DELETE' || r[2] === 'RESTORE';
+      var whole = r[2] === 'DELETE' || r[2] === 'RESTORE' || r[2] === 'MOVE';
       out.push({
         time: r[0],
         who: r[1],
@@ -613,7 +626,7 @@ function makeRepo(deps) {
       var t = D.logTime(r[0]);
       var seq = toInt(r[4]);
       if (!t || seq === null || !D.inRange(t.date, range)) return;
-      var whole = r[2] === 'DELETE' || r[2] === 'RESTORE';
+      var whole = r[2] === 'DELETE' || r[2] === 'RESTORE' || r[2] === 'MOVE';
       log.push({
         time: r[0],
         who: r[1],

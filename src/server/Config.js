@@ -49,7 +49,8 @@ var Config = (function () {
      */
     APPS: {
       '': { prop: 'SPREADSHEET_ID', line: true, label: '' },
-      ehpv2: { prop: 'SPREADSHEET_ID_EHPV2', line: false, label: 'EHPv2' },
+      // platform: items with this แพลตฟอร์ม live in this sheet; the main app shows its rows too (2026-12-16)
+      ehpv2: { prop: 'SPREADSHEET_ID_EHPV2', line: false, label: 'EHPv2', platform: 'EHPv2' },
     },
     SHEETS: {
       main: 'ข้อมูลขอแก้ไขโปรแกรม',

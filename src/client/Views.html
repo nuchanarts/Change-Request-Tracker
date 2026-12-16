@@ -56,6 +56,14 @@
       return '<button type="button" class="' + (extraClass || 'linklike') + '" data-action="drill" data-drill="' + key + '" aria-label="' + esc(title + ' ' + ids.length + ' รายการ') + '">' + inner + '</button>';
     }
 
+    /** Pages without the filter bar say which platform they show, with a way back to all (2026-12-16). */
+    function platformScope(state) {
+      var p = state.filters.platform;
+      if (!p) return '';
+      return '<div class="banner platform-scope" role="note">แสดงเฉพาะแพลตฟอร์ม <strong>' + esc(p) + '</strong> (ตัวกรองเดียวกับหน้าหลัก) ' +
+        '<button type="button" class="btn small" data-action="clear-platform">ดูทุกแพลตฟอร์ม</button></div>';
+    }
+
     function readOnlyBanner(state) {
       if (state.user.canEdit) return '';
       var who = 'บัญชี ' + esc(state.user.email || '');
@@ -170,8 +178,8 @@
     function myWorkChip(state) {
       var name = state.myName();
       if (!name) return '<a class="hero-chip" href="#/my-work">ดูงานของนักพัฒนาแต่ละคน</a>';
-      var dev = D.groupMyWork(state.rows, name, 'developer', state.today);
-      var pm = D.groupMyWork(state.rows, name, 'pm', state.today);
+      var dev = D.groupMyWork(state.scopeRows(), name, 'developer', state.today);
+      var pm = D.groupMyWork(state.scopeRows(), name, 'pm', state.today);
       var g = dev.total || !pm.total ? dev : pm;
       if (!g.total) return '<a class="hero-chip" href="#/my-work">ยังไม่มีงานค้างของคุณ</a>';
       return '<a class="hero-chip" href="#/my-work">งานของคุณ <strong>' + g.total + '</strong> งาน' +
@@ -510,7 +518,7 @@
 
     /** Open items without a developer, one row each with a name box + "มอบหมาย"; workload on the side. */
     function assign(state) {
-      var all = D.unassignedQueue(state.rows, state.today);
+      var all = D.unassignedQueue(state.scopeRows(), state.today);
       // hide statuses the dev lead is not ready to assign yet, e.g. files still being prepared (user request 2026-11-18)
       var hidden = state.asHidden || [];
       var queue = all.filter(function (r) { return hidden.indexOf(r.status) === -1; });
@@ -522,9 +530,9 @@
             return '<button type="button" class="mw-chip" data-action="as-status" data-status="' + esc(s) + '" aria-pressed="' + (hidden.indexOf(s) === -1) + '">' + esc(D.statusLabel(s)) + ' <span class="num">' + counts[s] + '</span></button>';
           }).join('') + (hidden.length ? '<button type="button" class="btn small" data-action="as-status-all">แสดงทุกสถานะ</button>' : '') + '</div>'
         : '';
-      var load = D.computeMetrics(state.rows, state.today).byDeveloper.filter(function (p) { return p.name !== D.UNASSIGNED; });
+      var load = D.computeMetrics(state.scopeRows(), state.today).byDeveloper.filter(function (p) { return p.name !== D.UNASSIGNED; });
       var html = '<div class="page-head"><h1>มอบหมายงาน</h1><span class="muted spacer">งานค้างที่ยังไม่มีนักพัฒนา ' + (queue.length === all.length ? all.length + ' งาน' : 'แสดง ' + queue.length + ' จาก ' + all.length + ' งาน') + ' เรียงจากงานที่ควรมอบหมายก่อน</span>' +
-        '<button class="btn small" data-action="reload">โหลดข้อมูลใหม่</button></div>';
+        '<button class="btn small" data-action="reload">โหลดข้อมูลใหม่</button></div>' + platformScope(state);
       if (!state.user.canEdit) {
         return html + UI.emptyState('บัญชีนี้มีสิทธิ์ดูอย่างเดียว', 'ขอสิทธิ์แก้ไขจากผู้ดูแลก่อน จึงจะมอบหมายงานได้', '');
       }
@@ -581,12 +589,12 @@
       }
       var role = state.myTab;
       var mf = state.mwFilter;
-      var mine = D.filterMyWork(state.rows, mf);
+      var mine = D.filterMyWork(state.scopeRows(), Object.assign({}, mf, { platform: '' })); // platform: the shared choice
       var g = D.groupMyWeek(mine, who, role, state.today);
       var chip = function (key, value, label) {
-        return '<button type="button" class="mw-chip" data-action="mw-filter" data-key="' + key + '" data-value="' + esc(value) + '" aria-pressed="' + ((mf[key] || '') === value) + '">' + esc(label) + '</button>';
+        return '<button type="button" class="mw-chip" data-action="mw-filter" data-key="' + key + '" data-value="' + esc(value) + '" aria-pressed="' + (((key === 'platform' ? state.filters.platform : mf[key]) || '') === value) + '">' + esc(label) + '</button>';
       };
-      var active = !!(mf.platform || mf.stage || mf.q);
+      var active = !!(state.filters.platform || mf.stage || mf.q);
       html += '<div class="mw-bar" role="search" aria-label="กรองงานนักพัฒนา">' +
         '<div class="mw-bar-who"><label for="mw-who">ดูงานของ</label><select id="mw-who" data-action-change="mw-who">' +
         (teams.length
@@ -746,11 +754,11 @@
       return html;
     }
 
-    var ACTION_TEXT = { CREATE: 'เพิ่มรายการ', UPDATE: 'แก้ไข', DELETE: 'ลบรายการ', RESTORE: 'กู้คืนรายการ', TAIGA_PUSH: 'ส่งไป Taiga' };
+    var ACTION_TEXT = { CREATE: 'เพิ่มรายการ', UPDATE: 'แก้ไข', DELETE: 'ลบรายการ', RESTORE: 'กู้คืนรายการ', TAIGA_PUSH: 'ส่งไป Taiga', MOVE: 'ย้ายไปชีตอื่น' };
 
     /** Who changed what on this item (loaded on demand from _app_log). */
     function historyPanel(state, row) {
-      var h = state.history && state.history.seq === row.seq ? state.history : null;
+      var h = state.history && state.history.seq === row.id ? state.history : null; // keyed by row id (two sheets, 2026-12-16)
       var body;
       if (!h || h.loading) body = '<p class="muted">' + (h ? 'กำลังโหลดประวัติ…' : 'กดเพื่อดูว่าใครเปลี่ยนอะไร เมื่อไร') + '</p>';
       else if (h.error) body = '<p class="err">' + esc(h.error) + '</p>';
@@ -763,7 +771,7 @@
           return '<li><span class="hist-time num">' + esc(e.time) + '</span><span class="hist-who">' + esc(e.who) + '</span><span class="hist-what">' + (e.action === 'UPDATE' ? '' : esc(ACTION_TEXT[e.action] || '') + ' ') + what + '</span></li>';
         }).join('') + '</ol>';
       }
-      return '<details class="panel hist-panel" id="history"' + (h ? ' open' : '') + '><summary data-action="history-load" data-seq="' + esc(row.seq) + '">' + UI.withIcon('list', 'ประวัติการแก้ไข') + '</summary>' + body + '</details>';
+      return '<details class="panel hist-panel" id="history"' + (h ? ' open' : '') + '><summary data-action="history-load" data-id="' + esc(row.id) + '">' + UI.withIcon('list', 'ประวัติการแก้ไข') + '</summary>' + body + '</details>';
     }
 
     /** Admins: deleted items that can be put back from their _app_log snapshot. */
@@ -819,7 +827,7 @@
     function drReport(state) {
       var dr = state.dr;
       var rows = D.applyFilters(state.rows, {
-        platform: dr.platform ? [dr.platform] : [],
+        platform: state.filters.platform ? [state.filters.platform] : [],
         pm: D.pmFilter(dr.pm, (state.options && state.options.pm) || []),
       });
       return D.doneReport(rows, drQuery(dr));
@@ -848,7 +856,7 @@
       var html = '<div class="page-head"><h1>รายงานงานที่ปิด</h1><span class="muted">' + esc(drPeriodLabel(dr, rep.range)) + '</span>' +
         '<span class="spacer"></span><button class="btn small" data-action="reload">โหลดข้อมูลใหม่</button>' +
         '<button class="btn small primary" data-action="dr-export"' + (rep.total ? '' : ' disabled') + '>' + UI.withIcon('download', 'Export CSV (Excel)') + '</button></div>';
-      var platformSel = UI.select({ name: 'dr-platform', label: 'แพลตฟอร์ม', icon: 'platform', options: state.options.platform, value: dr.platform, emptyLabel: 'ทั้งหมด' });
+      var platformSel = UI.select({ name: 'dr-platform', label: 'แพลตฟอร์ม', icon: 'platform', options: state.options.platform, value: state.filters.platform, emptyLabel: 'ทั้งหมด' });
       var pmSel = pmFilterSelect(state.options.pm || [], dr.pm, 'dr-pm');
       html += '<form class="filters dr-filters" id="dr-form" aria-label="ตัวเลือกรายงาน">' + UI.select(statusOpts) + platformSel + pmSel + modeSel + period + '</form>';
       html += '<div class="dr-summary" role="status"><span>พบ <strong id="dr-count" class="num">' + rep.total + '</strong> รายการ</span>' +
@@ -1178,7 +1186,7 @@
     }
 
     function presenceWarn(state, row) {
-      if (!row || row.seq === null || !state.online) return '';
+      if (!row || row.seq === null || !state.online || (row.src && row.src !== state.app)) return ''; // presence tracks the page's own sheet
       var names = D.presence.editorsOf(presenceMap(state), row.seq, String(state.user.email || '').toLowerCase(), state.onlineAt);
       return names.length ? '<div class="banner warn">' + esc(names.join(', ')) + ' กำลังแก้รายการนี้อยู่</div>' : '';
     }
