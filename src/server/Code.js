@@ -364,7 +364,17 @@ function Api_requestAccess(input) {
 /** Latest Taiga statuses from the bot's log (read only) and the status map; same audience as the item list. */
 function Api_taiga() {
   return guard_(function (ctx) {
-    return Config.ok(ctx.repo.taiga());
+    // the main app also shows Taiga events that EHPv2's own แมวส้ม logged in the EHPv2 sheet (read only)
+    /** @type {any[]} */
+    var extra = [];
+    if (!ctx.app) {
+      extraSheets_().forEach(function (/** @type {any} */ s) {
+        var other = context_(s.app);
+        var events = other.ok ? other.repo.taigaEvents() : null;
+        if (events) extra = extra.concat(events);
+      });
+    }
+    return Config.ok(ctx.repo.taiga(extra));
   });
 }
 

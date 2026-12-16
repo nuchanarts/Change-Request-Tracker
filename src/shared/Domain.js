@@ -1557,6 +1557,54 @@ var Domain = (function () {
     return names.length === 1 ? names[0] : '';
   }
 
+  /**
+   * Taiga names paired with this app status: the hand-made pair first, then every name the table maps to it.
+   * EHP and EHPv2 use different Taiga projects, so one app status may have a name per project (2026-12-16).
+   * @param {string} status @param {Object<string,string>} map @param {Object<string,string>} appMap
+   */
+  function statusTaigaCandidates(status, map, appMap) {
+    if (WORKFLOW.indexOf(status) === -1) return [];
+    /** @type {string[]} */
+    var out = [];
+    var add = function (/** @type {string} */ n) {
+      if (
+        clean(n) &&
+        out.every(function (o) {
+          return taigaName(o) !== taigaName(n);
+        })
+      )
+        out.push(clean(n));
+    };
+    if (Object.prototype.hasOwnProperty.call(appMap, status)) add(appMap[status]);
+    Object.keys(map).forEach(function (n) {
+      if (map[n] === status) add(n);
+    });
+    return out;
+  }
+
+  /**
+   * The Taiga status to send for this app status, among the statuses the item's own project has (its spelling).
+   * The hand-made pair wins when the project has it; otherwise exactly one paired name must be in the project.
+   * Never guesses: none or several → ''.
+   * @param {string} status @param {Object<string,string>} map @param {Object<string,string>} appMap
+   * @param {string[]} available the project's status names (from Taiga)
+   */
+  function statusTaigaTargetIn(status, map, appMap, available) {
+    var names = (available || []).map(clean).filter(Boolean);
+    var inProject = function (/** @type {string} */ n) {
+      return (
+        names.filter(function (a) {
+          return taigaName(a) === taigaName(n);
+        })[0] || ''
+      );
+    };
+    if (WORKFLOW.indexOf(status) === -1) return '';
+    if (Object.prototype.hasOwnProperty.call(appMap, status) && inProject(appMap[status]))
+      return inProject(appMap[status]);
+    var hits = statusTaigaCandidates(status, map, {}).map(inProject).filter(Boolean);
+    return hits.length === 1 ? hits[0] : '';
+  }
+
   /** 'site/project/type/ref' of a full Taiga item link, or null. @param {any} url */
   function taigaKey(url) {
     var m = /^https?:\/\/([^/\s?#]+)\/project\/([^/\s?#]+)\/(us|task|issue|epic)\/(\d+)/i.exec(clean(url));
@@ -1966,7 +2014,11 @@ var Domain = (function () {
     }
     var want = Object.prototype.hasOwnProperty.call(map, t.status) ? map[t.status] : '';
     if (r.status !== want && !out.duplicate && r.seq !== null)
-      out.pushTo = statusTaigaTarget(r.status, map, appMap || {});
+      // a name that depends on the item's project is still offered; the exact one is picked when sending
+      out.pushTo =
+        statusTaigaTarget(r.status, map, appMap || {}) ||
+        statusTaigaCandidates(r.status, map, appMap || {})[0] ||
+        '';
     if (WORKFLOW.indexOf(want) === -1) {
       out.state = 'unmapped';
       return out;
@@ -2376,6 +2428,8 @@ var Domain = (function () {
     statusTaigaMap: statusTaigaMap,
     statusTaigaGaps: statusTaigaGaps,
     statusTaigaTarget: statusTaigaTarget,
+    statusTaigaCandidates: statusTaigaCandidates,
+    statusTaigaTargetIn: statusTaigaTargetIn,
     taigaNames: taigaNames,
     taigaKey: taigaKey,
     taigaLatest: taigaLatest,

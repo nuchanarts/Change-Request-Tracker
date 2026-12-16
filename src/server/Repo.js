@@ -1087,10 +1087,16 @@ function makeRepo(deps) {
   }
 
   /** Taiga status per item + the status map. Reads only. */
-  function taiga() {
+  /** @param {any[]} [extraEvents] Taiga events logged in other sheets (EHPv2's own แมวส้ม, 2026-12-16), oldest first */
+  function taiga(extraEvents) {
     var pairs = taigaMapRows();
     var appMap = D.statusTaigaMap(statusTaigaRows());
     var events = taigaEvents();
+    if (extraEvents && extraEvents.length) {
+      events = (events || []).concat(extraEvents).sort(function (/** @type {any} */ a, /** @type {any} */ b) {
+        return (a.at || 0) - (b.at || 0); // stable: same time keeps each sheet's own order
+      });
+    }
     if (events === null)
       return {
         available: false,
@@ -1530,6 +1536,7 @@ function makeRepo(deps) {
     requestAccess: requestAccess,
     saveAccess: saveAccess,
     taiga: taiga,
+    taigaEvents: taigaEvents,
     saveTaigaMap: saveTaigaMap,
     saveStatusTaiga: saveStatusTaiga,
     checkTaigaPush: checkTaigaPush,
