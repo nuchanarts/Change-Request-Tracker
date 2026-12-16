@@ -34,6 +34,7 @@ beforeEach(() => {
     effectiveEmail: () => 'boss@x.com',
     nowText: () => '11/11/2026 10:00:00',
     makeDate: (y, m, d) => new Date(y, m - 1, d),
+    copyPasteType: { PASTE_DATA_VALIDATION: 'PASTE_DATA_VALIDATION' },
   });
 });
 
@@ -149,6 +150,9 @@ describe('a new row keeps the look of the rows above', () => {
     expect(main.getRange(4, col('status')).getDataValidation()).toBe(statusRule);
     expect(main.formats[`4:${col('status')}`]).toBe('green chip');
     expect(main.formatCopies).toEqual([{ from: 3, to: 4 }]);
+    // a native paste keeps the chip colours; setDataValidations would drop them (user report 2026-12-16)
+    expect(main.validationPastes).toEqual([{ from: 3, to: 4 }]);
+    expect(main.validationSets).toBeUndefined();
   });
 
   it('a sheet with only the header row has nothing to copy and still saves', () => {
@@ -183,14 +187,43 @@ describe('repairRowLook', () => {
       effectiveEmail: () => 'boss@x.com',
       nowText: () => 't',
       makeDate: (y, m, d) => new Date(y, m - 1, d),
+      copyPasteType: { PASTE_DATA_VALIDATION: 'PASTE_DATA_VALIDATION' },
     });
     const res = repo.repairRowLook('boss@x.com', 'boss@x.com');
-    expect(res).toEqual({ ok: true, data: { rows: 2 } });
+    expect(res).toEqual({ ok: true, data: { rows: 2, pasted: 3 } }); // + row 2's dropdowns pasted onto rows 3–5
     expect(main.getRange(4, col('status')).getDataValidation()).toBe(rule);
     expect(main.getRange(5, col('status')).getDataValidation()).toBe(rule);
     expect(main.formats[`5:${col('status')}`]).toBe('green chip');
+    expect(main.validationSets).toBeUndefined(); // pasted natively: chip colours kept
     // nothing to do the second time
     expect(repo.repairRowLook('boss@x.com', 'boss@x.com').data.rows).toBe(0);
+  });
+
+  it('pastes row 2’s dropdowns (with their colours) onto every row below, empty rows too', () => {
+    const rule = new FakeValidation('VALUE_IN_LIST', [['กำลังพัฒนา']]);
+    const grey = new FakeValidation('VALUE_IN_LIST', [['กำลังพัฒนา']]); // same list, colours lost
+    main = new FakeSheet(Config.SHEETS.main, [HEADERS.slice(), line(1), line(2), line(3)]);
+    main.maxRows = 10;
+    main.setValidation(2, col('status'), rule);
+    main.setValidation(3, col('status'), grey);
+    main.setValidation(4, col('status'), grey);
+    ss = new FakeSpreadsheet([main], { editors: ['boss@x.com'] });
+    repo = makeRepo({
+      ss,
+      getLock: () => new FakeLock(),
+      cache: new FakeCache(),
+      userCache: new FakeCache(),
+      effectiveEmail: () => 'boss@x.com',
+      nowText: () => 't',
+      makeDate: (y, m, d) => new Date(y, m - 1, d),
+      copyPasteType: { PASTE_DATA_VALIDATION: 'PASTE_DATA_VALIDATION' },
+    });
+    const res = repo.repairRowLook('boss@x.com', 'boss@x.com');
+    expect(res).toEqual({ ok: true, data: { rows: 0, pasted: 8 } });
+    for (const r of [3, 4, 7, 10]) expect(main.getRange(r, col('status')).getDataValidation()).toBe(rule);
+    expect(main.validationPastes).toEqual([{ from: 2, to: 3 }]);
+    expect(main.validationSets).toBeUndefined();
+    expect(main.cells[2][col('detail') - 1]).toBe('งาน 2'); // values untouched
   });
 
   it('admins only', () => {

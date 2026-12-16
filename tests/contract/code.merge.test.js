@@ -61,7 +61,10 @@ function build({ props, mainAllowed = [ME], v2Allowed = [], v2Editors = [ME] } =
           (props || { SPREADSHEET_ID: 'main-id', SPREADSHEET_ID_EHPV2: 'v2-id' })[k] ?? null,
       }),
     },
-    SpreadsheetApp: { openById: (id) => books[id] },
+    SpreadsheetApp: {
+      openById: (id) => books[id],
+      CopyPasteType: { PASTE_DATA_VALIDATION: 'PASTE_DATA_VALIDATION' },
+    },
     CacheService: { getScriptCache: () => caches.s, getUserCache: () => caches.u },
     LockService: { getScriptLock: () => lock },
     Session: {
