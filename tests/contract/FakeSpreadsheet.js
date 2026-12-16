@@ -79,7 +79,9 @@ class FakeRange {
       line.map((_, c) => this.sheet.validations[`${this.row + r}:${this.col + c}`] || null),
     );
   }
+  // In real Sheets a rule set this way loses the dropdown chip colours (Apps Script has no colour setting).
   setDataValidations(m) {
+    this.sheet.validationSets = (this.sheet.validationSets || 0) + 1;
     m.forEach((line, r) =>
       line.forEach((v, c) => {
         const k = `${this.row + r}:${this.col + c}`;
@@ -90,7 +92,23 @@ class FakeRange {
     return this;
   }
   // Real API: Range.copyTo(destination, {formatOnly: true}) — colours, fonts, borders, number formats
-  copyTo(dest, options) {
+  // Real API: Range.copyTo(destination, CopyPasteType.PASTE_DATA_VALIDATION, false): a native paste of the
+  // dropdowns, chip colours included (2026-12-16).
+  copyTo(dest, options, transposed) {
+    if (options === 'PASTE_DATA_VALIDATION' && transposed === false) {
+      for (let r = 0; r < dest.numRows; r++)
+        for (let c = 0; c < dest.numCols; c++) {
+          const v = this.sheet.validations[`${this.row + Math.min(r, this.numRows - 1)}:${this.col + c}`];
+          const k = `${dest.row + r}:${dest.col + c}`;
+          if (v) this.sheet.validations[k] = v;
+          else delete this.sheet.validations[k];
+        }
+      this.sheet.validationPastes = (this.sheet.validationPastes || []).concat({
+        from: this.row,
+        to: dest.row,
+      });
+      return this;
+    }
     if (!(options && options.formatOnly)) throw new Error('fake copyTo: only {formatOnly: true} is modelled');
     this.sheet.formats = this.sheet.formats || {};
     for (let r = 0; r < dest.numRows; r++)
@@ -150,6 +168,10 @@ export class FakeSheet {
   }
   getName() {
     return this.name;
+  }
+  // rows the sheet has, empty ones included (a new sheet has 1000 in real Sheets)
+  getMaxRows() {
+    return this.maxRows || Math.max(this.cells.length, 1);
   }
   getLastRow() {
     return this.cells.length;

@@ -330,6 +330,17 @@ function makeRepo(deps) {
   }
 
   /**
+   * Copy the dropdowns as Sheets' own paste does, so the chip colours come along. setDataValidations cannot carry
+   * colours and turned the chips grey (user report 2026-12-16); it stays only as a fallback without copyPasteType.
+   * @param {any} src @param {any} dest
+   */
+  function pasteValidation(src, dest) {
+    var type = deps.copyPasteType && deps.copyPasteType.PASTE_DATA_VALIDATION;
+    if (type) src.copyTo(dest, type, false);
+    else dest.setDataValidations(src.getDataValidations());
+  }
+
+  /**
    * appendRow writes values only, so a new row had no dropdown chips or colours (user report 2026-11-20).
    * Copy both from the row above. Best effort: the values are already saved, so a failure is only logged.
    * @param {any} sh @param {number} rowNumber the row just appended @param {number} width
@@ -340,7 +351,7 @@ function makeRepo(deps) {
       var above = sh.getRange(rowNumber - 1, 1, 1, width);
       var row = sh.getRange(rowNumber, 1, 1, width);
       above.copyTo(row, { formatOnly: true });
-      row.setDataValidations(above.getDataValidations());
+      pasteValidation(above, row);
     } catch (err) {
       console.warn('could not copy the look of row ' + (rowNumber - 1), err);
     }
@@ -372,7 +383,7 @@ function makeRepo(deps) {
         var src = sh.getRange(good, 1, 1, map.width);
         var dest = sh.getRange(rowNumber, 1, 1, map.width);
         src.copyTo(dest, { formatOnly: true });
-        dest.setDataValidations(src.getDataValidations());
+        pasteValidation(src, dest);
         fixed++;
       }
       if (fixed)
@@ -388,7 +399,27 @@ function makeRepo(deps) {
             fixed + ' แถว',
           ],
         ]);
-      return C.ok({ rows: fixed });
+      // Rows whose dropdowns lost their chip colours look fine to the API, so give every row below row 2 the
+      // dropdowns of row 2 (made in Sheets, with colours) by a native paste; values are not touched (2026-12-16).
+      var pasted = 0;
+      var type = deps.copyPasteType && deps.copyPasteType.PASTE_DATA_VALIDATION;
+      if (type && rules[0][0] && sh.getMaxRows() > 2) {
+        pasted = sh.getMaxRows() - 2;
+        sh.getRange(2, 1, 1, map.width).copyTo(sh.getRange(3, 1, pasted, map.width), type, false);
+        writeLog([
+          [
+            deps.nowText(),
+            clean(adminEmail).toLowerCase(),
+            'REPAIR_LOOK',
+            '',
+            '',
+            '(dropdown จากแถว 2)',
+            '',
+            pasted + ' แถว',
+          ],
+        ]);
+      }
+      return C.ok({ rows: fixed, pasted: pasted });
     });
   }
 

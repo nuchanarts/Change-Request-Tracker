@@ -116,6 +116,7 @@ function context_(key) {
     makeDate: function (y, m, d) {
       return new Date(y, m - 1, d); // script time zone is Asia/Bangkok (appsscript.json)
     },
+    copyPasteType: SpreadsheetApp.CopyPasteType, // native paste keeps dropdown chip colours
   });
   return { ok: true, app: appKey, ss: ss, repo: repo, email: Session.getActiveUser().getEmail() };
 }
@@ -429,7 +430,17 @@ function Api_repairChips() {
     if (!chips.ok) return chips;
     var look = ctx.repo.repairRowLook(ctx.email, owner_(ctx)); // rows added without colours (2026-11-20)
     if (!look.ok) return look;
-    return Config.ok({ repaired: chips.data.repaired, skipped: chips.data.skipped, rows: look.data.rows });
+    var rows = look.data.rows;
+    // the other sheets shown in this app (EHPv2) get the same dropdown repair; the admin check is this app's
+    if (!ctx.app) {
+      extraSheets_().forEach(function (/** @type {any} */ s) {
+        var other = context_(s.app);
+        if (!other.ok) return;
+        var more = other.repo.repairRowLook(ctx.email, ctx.email); // admin already checked above
+        if (more.ok) rows += more.data.rows;
+      });
+    }
+    return Config.ok({ repaired: chips.data.repaired, skipped: chips.data.skipped, rows: rows });
   });
 }
 
