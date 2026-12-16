@@ -3,13 +3,16 @@
  * URL options: ?viewer=1 (view-only user), ?latency=ms, ?fail=bootstrap (simulate a server error),
  * ?presence=editing (a fake teammate is editing item 1),
  * ?notester=1 (sheet without the optional ผู้ทดสอบ column), ?sharefail=1 (sharing the sheet fails),
- * ?notaiga=1 (the bot's Taiga log is missing), ?nolinebot=1 (LINE_NOTIFY=off, as on EHPv2).
+ * ?notaiga=1 (the bot's Taiga log is missing), ?app=ehpv2 (the EHPv2 sheet: no แมวส้ม, so no LINE panel).
  */
 (function () {
   'use strict';
   var fx = window.__FIXTURE__;
   var D = window.Domain;
   var params = new URLSearchParams(location.search);
+  var APPS = { '': { line: true }, ehpv2: { line: false } }; // mirrors Config.APPS
+  document.body.setAttribute('data-app', params.get('app') || ''); // what doGet puts in the page
+  window.__mockApps = []; // the app key of every server call
   var rows = fx.rows.map(function (r) {
     return Object.assign({}, r);
   });
@@ -275,7 +278,7 @@
           return String(r.detail || '').trim();
         }),
         spreadsheetName: '[ตัวอย่าง] ข้อมูลจำลอง ไม่ใช่ข้อมูลจริง',
-        lineNotify: params.get('nolinebot') !== '1',
+        lineNotify: APPS[currentApp].line,
       });
     },
     Api_createRequest: function (input) {
@@ -518,6 +521,16 @@
     },
   };
 
+  var currentApp = '';
+  // Mirrors Code.js Api_run: unknown app → CONFIG, only Api_* names, then the named handler.
+  handlers.Api_run = function (app, name, arg) {
+    window.__mockApps.push(app);
+    if (!Object.prototype.hasOwnProperty.call(APPS, app)) return fail('CONFIG');
+    if (!/^Api_[A-Za-z]+$/.test(name) || name === 'Api_run' || !handlers[name]) return fail('ERROR');
+    currentApp = app;
+    return handlers[name](arg);
+  };
+
   function runner(success, failure) {
     return new Proxy(
       {},
@@ -531,10 +544,11 @@
             return function (fn) {
               return runner(success, fn);
             };
-          return function (arg) {
+          return function () {
+            var args = arguments;
             setTimeout(function () {
               try {
-                var res = JSON.parse(JSON.stringify(handlers[prop](arg)));
+                var res = JSON.parse(JSON.stringify(handlers[prop].apply(null, args)));
                 if (success) success(res);
               } catch (e) {
                 if (failure) failure(e);

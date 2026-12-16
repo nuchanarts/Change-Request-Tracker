@@ -3,7 +3,11 @@
   (function () {
     'use strict';
     var D = Domain;
-    var KEYS = { filters: 'ehp.filters.v1', tour: 'ehp.tour.v1', name: 'ehp.myname.v1', pmName: 'ehp.mypm.v1', tab: 'ehp.mytab.v1', devAll: 'ehp.mydevall.v1', devView: 'ehp.mydevview.v1' };
+    // Which sheet this page works on (?app=, set by doGet; '' = the main sheet). Every server call carries it, and
+    // remembered data / choices get their own keys so two sheets never mix in one browser (EHPv2, 2026-12-16).
+    var APP = String(document.body.getAttribute('data-app') || '');
+    var NS = APP ? APP + '.' : '';
+    var KEYS = { filters: 'ehp.' + NS + 'filters.v1', tour: 'ehp.tour.v1', name: 'ehp.' + NS + 'myname.v1', pmName: 'ehp.' + NS + 'mypm.v1', tab: 'ehp.mytab.v1', devAll: 'ehp.mydevall.v1', devView: 'ehp.mydevview.v1' };
     var EMPTY_FILTERS = { platform: '', pm: '', developer: '', urgency: '', from: '', to: '' };
 
     function store(key, value) {
@@ -166,7 +170,8 @@
           .withFailureHandler(function (err) {
             console.error(name, err);
             resolve({ ok: false, code: 'ERROR', message: 'เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่' });
-          })[name](arg);
+          })
+          .Api_run(APP, name, arg); // Api_run picks this page's sheet, then runs the named Api_* function
       });
     }
 
@@ -272,7 +277,7 @@
     // The last good load is kept in this browser. The next visit shows it at once, marked "กำลังอัปเดต",
     // and replaces it when the server answers. Writes wait for fresh data (api() refuses them meanwhile).
 
-    var SNAP_KEY = 'ehp.snapshot.v1';
+    var SNAP_KEY = 'ehp.' + NS + 'snapshot.v1';
     var SNAP_MAX_AGE_MS = 3 * 24 * 3600 * 1000;
 
     // The account that opened this page (set by doGet). A copy is shown only to the account that saved it,
