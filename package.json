@@ -19,9 +19,12 @@
     "clasp:create-test": "clasp create --type standalone --title \"[TEST] EHP Change Request Tracker\" --rootDir dist && node -e \"require('fs').renameSync('.clasp.json','.clasp.test.json')\"",
     "push:test": "node scripts/build.mjs --with-integration && node scripts/check-clasp-target.mjs .clasp.test.json && clasp -P .clasp.test.json push --force",
     "push:prod": "node scripts/build.mjs && node scripts/check-clasp-target.mjs .clasp.prod.json --prod && clasp -P .clasp.prod.json push --force",
+    "push:ehpv2": "node scripts/build.mjs && node scripts/check-clasp-target.mjs .clasp.ehpv2.json --prod && clasp -P .clasp.ehpv2.json push --force",
     "clasp:create-prod": "node scripts/build.mjs && clasp create --type standalone --title \"EHP Change Request Tracker\" --rootDir dist && node -e \"require('fs').renameSync('.clasp.json','.clasp.prod.json')\"",
     "deploy:prod": "clasp -P .clasp.prod.json create-deployment",
     "deployments:prod": "clasp -P .clasp.prod.json list-deployments",
+    "deploy:ehpv2": "clasp -P .clasp.ehpv2.json create-deployment",
+    "deployments:ehpv2": "clasp -P .clasp.ehpv2.json list-deployments",
     "build:pages": "node scripts/build-pages.mjs",
     "release": "node scripts/release.mjs"
   },
@@ -40,6 +43,7 @@
   },
   "type": "module",
   "config": {
-    "prodDeploymentId": "AKfycbz_ElEdO0SWkeYFwl92D4yKOFupRmlFjKNuFvUIoUje7Y02yjL3wdSKMvdi0Vk8lA8V"
+    "prodDeploymentId": "AKfycbz_ElEdO0SWkeYFwl92D4yKOFupRmlFjKNuFvUIoUje7Y02yjL3wdSKMvdi0Vk8lA8V",
+    "ehpv2DeploymentId": "AKfycbwvwTPenezKrEwBCB1p3UCBDUAbOJvDE9m7S6uj1LYnXwTlnaVoROqz09c5GFI07PTj"
   }
 }
