@@ -241,3 +241,36 @@ describe('Api_moveRequest: changing the platform across sheets moves the row', (
     expect(seqs(v2)).toEqual([1]);
   });
 });
+
+describe('Taiga history from both sheets (each has its own แมวส้ม, 2026-12-16)', () => {
+  const tg = (rows) =>
+    new FakeSheet('_แมวส้ม_Taiga', [['เวลา', 'ชนิด', 'จาก', 'เป็น', 'โดย', 'ลิงก์'], ...rows]);
+  const evt = (project, ref, to) => [
+    new Date(2026, 11, 16, 9, 0),
+    'สถานะ',
+    'New',
+    to,
+    'บอท',
+    `https://taiga.hosxp.net/project/${project}/us/${ref}`,
+  ];
+
+  it('the main app sees the Taiga items logged in either sheet', () => {
+    build();
+    books['main-id'].sheets['_แมวส้ม_Taiga'] = tg([evt('ehp', 1, 'In progress')]);
+    books['v2-id'].sheets['_แมวส้ม_Taiga'] = tg([evt('ehpv2', 7, 'Doing')]);
+    const t = call('', 'Api_taiga');
+    expect(t.ok).toBe(true);
+    expect(Object.keys(t.data.latest).sort()).toEqual([
+      'taiga.hosxp.net/ehp/us/1',
+      'taiga.hosxp.net/ehpv2/us/7',
+    ]);
+    expect(t.data.statuses).toEqual(expect.arrayContaining(['In progress', 'Doing']));
+  });
+
+  it('works when only the main sheet has the log', () => {
+    build();
+    books['main-id'].sheets['_แมวส้ม_Taiga'] = tg([evt('ehp', 1, 'In progress')]);
+    const t = call('', 'Api_taiga');
+    expect(Object.keys(t.data.latest)).toEqual(['taiga.hosxp.net/ehp/us/1']);
+  });
+});

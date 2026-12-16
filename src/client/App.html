@@ -1043,7 +1043,7 @@
       if (!row || tgPushing || !state.taiga) return Promise.resolve(false);
       var c = Views.tgCompare(state, row);
       var appMap = state.taiga.appMap || {};
-      var pushTo = fromForm ? D.statusTaigaTarget(row.status, state.taiga.map, appMap) : c && c.pushTo;
+      var pushTo = fromForm ? D.statusTaigaTarget(row.status, state.taiga.map, appMap) || D.statusTaigaCandidates(row.status, state.taiga.map, appMap)[0] || '' : c && c.pushTo;
       if (!pushTo && !fromForm) return Promise.resolve(false);
       var counts = D.taigaKeyCounts(state.rows);
       var host = state.taiga.host;
@@ -1074,6 +1074,9 @@
         });
       }).then(function (res) {
         item = res;
+        // EHP and EHPv2 use different Taiga projects: send the paired name this item's project really has (2026-12-16)
+        var exact = D.statusTaigaTargetIn(row.status, state.taiga.map, appMap, (item.statuses || []).map(function (s) { return s.name; }));
+        if (exact) pushTo = exact; // else: the message below names the status this project lacks
         var fresh = {};
         fresh[key] = { status: item.status, deleted: false };
         if (D.taigaName(item.status) === D.taigaName(pushTo) || D.taigaCompare(row, fresh, state.taiga.map, counts, appMap).state === 'match') {

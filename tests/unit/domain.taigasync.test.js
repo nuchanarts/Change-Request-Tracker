@@ -359,3 +359,48 @@ describe('taigaWithSent', () => {
     expect(D.taigaWithSent({ [KEY]: { status: 'New', at: 1000 } }, sent, late)[KEY].status).toBe('New');
   });
 });
+
+// EHP and EHPv2 use different Taiga projects with different status names (2026-12-16). Both sets live in one
+// table; when sending, the app looks at the statuses the item's own project really has.
+describe('sending to Taiga: the status that exists in the item’s own project', () => {
+  const base = D.taigaEffectiveMap([], []);
+  // EHPv2's project calls "กำลังพัฒนา" "Doing" (both paired with the same app status)
+  const map = Object.assign({}, base, { Doing: 'กำลังพัฒนา' });
+  const ehp = ['New', 'Ready for DEV', 'In progress', 'Ready for test', 'Done'];
+  const v2 = ['New', 'Doing', 'Testing', 'Done'];
+
+  it('picks the paired name that this project has', () => {
+    expect(D.statusTaigaTarget('กำลังพัฒนา', map, {})).toBe(''); // two names: no single global answer
+    expect(D.statusTaigaTargetIn('กำลังพัฒนา', map, {}, ehp)).toBe('In progress');
+    expect(D.statusTaigaTargetIn('กำลังพัฒนา', map, {}, v2)).toBe('Doing');
+  });
+
+  it('uses the project’s own spelling and prefers the hand-made pair when the project has it', () => {
+    expect(D.statusTaigaTargetIn('กำลังพัฒนา', map, {}, ['doing'])).toBe('doing');
+    expect(
+      D.statusTaigaTargetIn('กำลังพัฒนา', map, { กำลังพัฒนา: 'Rework' }, ['Rework', 'In progress']),
+    ).toBe('Rework');
+    // the hand-made pair is not in this project: fall back to the paired names it does have
+    expect(D.statusTaigaTargetIn('กำลังพัฒนา', map, { กำลังพัฒนา: 'Rework' }, v2)).toBe('Doing');
+  });
+
+  it('never guesses: none or two paired names in the project → nothing', () => {
+    expect(D.statusTaigaTargetIn('กำลังพัฒนา', map, {}, ['New', 'Done'])).toBe('');
+    expect(D.statusTaigaTargetIn('กำลังพัฒนา', map, {}, ['In progress', 'Doing'])).toBe('');
+    expect(D.statusTaigaTargetIn('constructor', map, {}, v2)).toBe('');
+    expect(D.statusTaigaTargetIn('กำลังพัฒนา', map, {}, [])).toBe('');
+  });
+
+  it('the register still offers "ปรับ Taiga ตามชีต" when the name depends on the project', () => {
+    const r = {
+      ...D.enrich(
+        { rowNumber: 2, seq: '1', status: 'กำลังพัฒนา', ticket: 'https://taiga.hosxp.net/project/p/us/1' },
+        { y: 2026, m: 12, d: 16 },
+      ),
+    };
+    const latest = D.taigaLatest([
+      { kind: 'สถานะ', link: 'https://taiga.hosxp.net/project/p/us/1', from: '', to: 'New', by: '', at: 1 },
+    ]);
+    expect(D.taigaCompare(r, latest, map, D.taigaKeyCounts([r]), {}).pushTo).not.toBe('');
+  });
+});
