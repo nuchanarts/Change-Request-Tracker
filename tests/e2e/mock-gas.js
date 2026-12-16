@@ -3,7 +3,8 @@
  * URL options: ?viewer=1 (view-only user), ?latency=ms, ?fail=bootstrap (simulate a server error),
  * ?presence=editing (a fake teammate is editing item 1),
  * ?notester=1 (sheet without the optional ผู้ทดสอบ column), ?sharefail=1 (sharing the sheet fails),
- * ?notaiga=1 (the bot's Taiga log is missing), ?app=ehpv2 (the EHPv2 sheet: no แมวส้ม, so no LINE panel).
+ * ?notaiga=1 (the bot's Taiga log is missing), ?app=ehpv2 (the EHPv2 sheet: no แมวส้ม, so no LINE panel),
+ * ?merge=1 (the main app also shows the EHPv2 sheet; platform EHPv2 is written there).
  */
 (function () {
   'use strict';
@@ -85,6 +86,19 @@
   };
 
   // Expose for tests: simulate someone editing the sheet directly.
+  // The EHPv2 sheet (2026-12-16): its own rows; ?merge=1 shows it inside the main app like SPREADSHEET_ID_EHPV2 does.
+  var MERGE = params.get('merge') === '1';
+  var v2Rows = fx.rows.slice(0, 3).map(function (r, i) {
+    return Object.assign({}, r, {
+      rowNumber: i + 2,
+      seq: String(i + 1),
+      platform: 'EHPv2',
+      detail: 'EHPv2 งาน ' + (i + 1),
+      developer: '',
+    });
+  });
+  var stores = { '': rows, ehpv2: v2Rows };
+  window.__mockV2 = v2Rows;
   window.__mockSheet = {
     rows: rows,
     edit: function (seq, key, value) {
@@ -268,15 +282,32 @@
           message: 'บัญชีนี้ไม่มีสิทธิ์เปิดชีตข้อมูล กรุณาขอสิทธิ์จาก PM เจ้าของชีต แล้วเปิดแอปใหม่',
         };
       if (window.__mockUserName) user.name = window.__mockUserName; // name set by the admin (2026-11-20)
+      var shown = rows
+        .filter(function (r) {
+          return String(r.detail || '').trim();
+        })
+        .map(function (r) {
+          return Object.assign({}, r, { src: currentApp });
+        });
+      var sheets = currentApp === '' && MERGE ? [{ app: 'ehpv2', platform: 'EHPv2', label: 'EHPv2' }] : [];
+      var opts = options;
+      if (sheets.length) {
+        opts = Object.assign({}, options, { platform: options.platform.concat(['EHPv2']) });
+        shown = shown.concat(
+          v2Rows.map(function (r) {
+            return Object.assign({}, r, { src: 'ehpv2' });
+          }),
+        );
+      }
       return ok({
         loadedAt: now(),
         today: fx.today,
         user: user,
         schema: { ok: true, missing: [], absent: params.get('notester') ? ['tester'] : [] },
-        options: options,
-        rows: rows.filter(function (r) {
-          return String(r.detail || '').trim();
-        }),
+        options: opts,
+        rows: shown,
+        sheets: sheets,
+        warnings: [],
         spreadsheetName: '[ตัวอย่าง] ข้อมูลจำลอง ไม่ใช่ข้อมูลจริง',
         lineNotify: APPS[currentApp].line,
       });
@@ -528,7 +559,57 @@
     if (!Object.prototype.hasOwnProperty.call(APPS, app)) return fail('CONFIG');
     if (!/^Api_[A-Za-z]+$/.test(name) || name === 'Api_run' || !handlers[name]) return fail('ERROR');
     currentApp = app;
-    return handlers[name](arg);
+    rows = stores[app]; // the handlers work on this app's sheet
+    var base = options;
+    // like Code.js optionsFor_: the EHPv2 sheet always accepts its own platform
+    if (app === 'ehpv2') options = Object.assign({}, base, { platform: base.platform.concat(['EHPv2']) });
+    try {
+      return handlers[name](arg);
+    } finally {
+      rows = stores[''];
+      options = base;
+    }
+  };
+  // Mirrors Code.js Api_moveRequest: add to the other sheet with its next ลำดับ, then remove here (logged as MOVE).
+  handlers.Api_moveRequest = function (req) {
+    if (!user.canEdit) return fail('FORBIDDEN');
+    if (!Object.prototype.hasOwnProperty.call(stores, req.to) || req.to === currentApp)
+      return fail('VALIDATION');
+    var idx = rows.findIndex(function (r) {
+      return r.rowNumber === req.rowNumber;
+    });
+    if (idx === -1) return fail('NOT_FOUND');
+    var row = rows[idx];
+    if (String(row.seq) !== String(req.seq)) return fail('SEQ_MISMATCH');
+    var conflicts = {};
+    Object.keys(req.snapshot || {}).forEach(function (k) {
+      if (String(row[k] || '').trim() !== String(req.snapshot[k] || '').trim()) conflicts[k] = true;
+    });
+    if (Object.keys(conflicts).length) return fail('CONFLICT', conflicts);
+    if (req.to === '' && req.values.platform === 'EHPv2') return fail('VALIDATION');
+    var dst = stores[req.to];
+    var seq = D.nextSeq(
+      dst.map(function (r) {
+        return { seq: parseInt(r.seq, 10) || null };
+      }),
+    );
+    var made = Object.assign({}, req.values, { rowNumber: dst.length + 2, seq: String(seq) });
+    dst.push(made);
+    rows.splice(idx, 1);
+    rows.forEach(function (r) {
+      if (r.rowNumber > req.rowNumber) r.rowNumber -= 1;
+    });
+    log.push({
+      time: stamp(),
+      who: 'ผู้ทดสอบ',
+      action: 'MOVE',
+      seq: Number(row.seq),
+      column: '(ย้ายไป ' + (req.to || 'ชีตหลัก') + ' #' + seq + ')',
+      from: '',
+      to: '',
+    });
+    window.__mockMoves = (window.__mockMoves || []).concat([{ from: currentApp, to: req.to, seq: seq }]);
+    return ok({ app: req.to, seq: seq, rowNumber: made.rowNumber });
   };
 
   function runner(success, failure) {

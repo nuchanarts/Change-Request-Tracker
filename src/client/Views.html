@@ -754,11 +754,11 @@
       return html;
     }
 
-    var ACTION_TEXT = { CREATE: 'เพิ่มรายการ', UPDATE: 'แก้ไข', DELETE: 'ลบรายการ', RESTORE: 'กู้คืนรายการ', TAIGA_PUSH: 'ส่งไป Taiga' };
+    var ACTION_TEXT = { CREATE: 'เพิ่มรายการ', UPDATE: 'แก้ไข', DELETE: 'ลบรายการ', RESTORE: 'กู้คืนรายการ', TAIGA_PUSH: 'ส่งไป Taiga', MOVE: 'ย้ายไปชีตอื่น' };
 
     /** Who changed what on this item (loaded on demand from _app_log). */
     function historyPanel(state, row) {
-      var h = state.history && state.history.seq === row.seq ? state.history : null;
+      var h = state.history && state.history.seq === row.id ? state.history : null; // keyed by row id (two sheets, 2026-12-16)
       var body;
       if (!h || h.loading) body = '<p class="muted">' + (h ? 'กำลังโหลดประวัติ…' : 'กดเพื่อดูว่าใครเปลี่ยนอะไร เมื่อไร') + '</p>';
       else if (h.error) body = '<p class="err">' + esc(h.error) + '</p>';
@@ -771,7 +771,7 @@
           return '<li><span class="hist-time num">' + esc(e.time) + '</span><span class="hist-who">' + esc(e.who) + '</span><span class="hist-what">' + (e.action === 'UPDATE' ? '' : esc(ACTION_TEXT[e.action] || '') + ' ') + what + '</span></li>';
         }).join('') + '</ol>';
       }
-      return '<details class="panel hist-panel" id="history"' + (h ? ' open' : '') + '><summary data-action="history-load" data-seq="' + esc(row.seq) + '">' + UI.withIcon('list', 'ประวัติการแก้ไข') + '</summary>' + body + '</details>';
+      return '<details class="panel hist-panel" id="history"' + (h ? ' open' : '') + '><summary data-action="history-load" data-id="' + esc(row.id) + '">' + UI.withIcon('list', 'ประวัติการแก้ไข') + '</summary>' + body + '</details>';
     }
 
     /** Admins: deleted items that can be put back from their _app_log snapshot. */
@@ -1186,7 +1186,7 @@
     }
 
     function presenceWarn(state, row) {
-      if (!row || row.seq === null || !state.online) return '';
+      if (!row || row.seq === null || !state.online || (row.src && row.src !== state.app)) return ''; // presence tracks the page's own sheet
       var names = D.presence.editorsOf(presenceMap(state), row.seq, String(state.user.email || '').toLowerCase(), state.onlineAt);
       return names.length ? '<div class="banner warn">' + esc(names.join(', ')) + ' กำลังแก้รายการนี้อยู่</div>' : '';
     }

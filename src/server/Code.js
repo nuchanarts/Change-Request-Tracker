@@ -45,10 +45,13 @@ function today_() {
   return { y: p[0], m: p[1], d: p[2] };
 }
 
-/** The cache as seen by this app: keys get an 'ehpv2:' prefix so two sheets never share cached data. @param {any} cache */
-function appCache_(cache) {
-  if (!APP_) return cache;
-  var p = APP_ + ':';
+/**
+ * The cache as seen by one app: keys get an 'ehpv2:' prefix so two sheets never share cached data.
+ * @param {any} cache @param {string} key app key ('' = the main sheet, no prefix)
+ */
+function appCache_(cache, key) {
+  if (!key) return cache;
+  var p = key + ':';
   return {
     get: function (/** @type {string} */ k) {
       return cache.get(p + k);
@@ -77,9 +80,13 @@ function Api_run(app, name, arg) {
   return fn(arg);
 }
 
-/** Open the configured spreadsheet and build a Repo; returns a Result on configuration/access errors. */
-function context_() {
-  var app = Config.APPS[APP_];
+/**
+ * Open one app's spreadsheet and build a Repo; returns a Result on configuration/access errors.
+ * @param {string} [key] app key; default: the app of this request (APP_)
+ */
+function context_(key) {
+  var appKey = key === undefined ? APP_ : key;
+  var app = Config.APPS[appKey];
   if (!app) return Config.fail('CONFIG');
   var id = PropertiesService.getScriptProperties().getProperty(app.prop);
   if (!id) return Config.fail('CONFIG');
@@ -95,8 +102,8 @@ function context_() {
     getLock: function () {
       return LockService.getScriptLock();
     },
-    cache: appCache_(CacheService.getScriptCache()),
-    userCache: appCache_(CacheService.getUserCache()),
+    cache: appCache_(CacheService.getScriptCache(), appKey),
+    userCache: appCache_(CacheService.getUserCache(), appKey),
     effectiveEmail: function () {
       return Session.getEffectiveUser().getEmail();
     },
@@ -110,7 +117,27 @@ function context_() {
       return new Date(y, m - 1, d); // script time zone is Asia/Bangkok (appsscript.json)
     },
   });
-  return { ok: true, ss: ss, repo: repo, email: Session.getActiveUser().getEmail() };
+  return { ok: true, app: appKey, ss: ss, repo: repo, email: Session.getActiveUser().getEmail() };
+}
+
+/** A sheet's option lists; a sheet tied to a platform (EHPv2) always accepts that platform. @param {any} ctx */
+function optionsFor_(ctx) {
+  var o = ctx.repo.options();
+  var p = ctx.app && Config.APPS[ctx.app].platform;
+  if (p && o.platform.indexOf(p) === -1) o.platform = o.platform.concat([p]);
+  return o;
+}
+
+/** Other sheets shown inside the main app (configured ones only), e.g. [{app:'ehpv2', platform:'EHPv2', ...}]. */
+function extraSheets_() {
+  var props = PropertiesService.getScriptProperties();
+  return Object.keys(Config.APPS)
+    .filter(function (k) {
+      return k && Config.APPS[k].platform && props.getProperty(Config.APPS[k].prop);
+    })
+    .map(function (k) {
+      return { app: k, platform: Config.APPS[k].platform, label: Config.APPS[k].label };
+    });
 }
 
 /**
@@ -133,9 +160,19 @@ function owner_(ctx) {
   return ctx.owner;
 }
 
-/** Sheet edit right + team allowlist (_app_allowed). @param {any} ctx */
+/**
+ * Sheet edit right + team allowlist (_app_allowed). For another sheet (EHPv2) the main sheet's team list decides,
+ * so access is managed in one place, and the person also needs edit rights on that sheet itself. @param {any} ctx
+ */
 function editAccess_(ctx) {
-  return ctx.repo.editAccess(ctx.email, owner_(ctx));
+  if (!ctx.app) return ctx.repo.editAccess(ctx.email, owner_(ctx));
+  var main = context_('');
+  if (!main.ok) return { canEdit: false, reason: 'NOT_ALLOWED' };
+  var access = main.repo.editAccess(ctx.email, owner_(main));
+  if (!access.canEdit) return access;
+  return ctx.repo.canEdit(String(ctx.email || '').toLowerCase())
+    ? access
+    : { canEdit: false, reason: 'SHEET_VIEW_ONLY' };
 }
 
 /** Result to return when the caller may not write, or null when they may. @param {any} ctx */
@@ -166,6 +203,28 @@ function lineNotifyOn_() {
 function Api_bootstrap() {
   return guard_(function (ctx) {
     var data = ctx.repo.readAll();
+    var options = ctx.repo.options(data.rows);
+    var rows = data.rows;
+    rows.forEach(function (/** @type {any} */ r) {
+      r.src = ctx.app;
+    });
+    // The main app also shows the other sheets (EHPv2, PM decision 2026-12-16); each row says which sheet it is in.
+    var sheets = ctx.app ? [] : extraSheets_();
+    /** @type {string[]} */
+    var warnings = [];
+    sheets.forEach(function (/** @type {any} */ s) {
+      if (options.platform.indexOf(s.platform) === -1)
+        options.platform = options.platform.concat([s.platform]);
+      var other = context_(s.app);
+      if (!other.ok) return warnings.push('เปิดชีต ' + s.label + ' ไม่ได้: ' + other.message);
+      var more = other.repo.readAll();
+      if (more.missing.length)
+        return warnings.push('ชีต ' + s.label + ' ไม่มีคอลัมน์: ' + more.missing.join(', '));
+      more.rows.forEach(function (/** @type {any} */ r) {
+        r.src = s.app;
+        rows.push(r);
+      });
+    });
     return Config.ok({
       loadedAt: Utilities.formatDate(new Date(), Config.TZ, 'd/M/yyyy HH:mm'),
       today: today_(),
@@ -180,8 +239,10 @@ function Api_bootstrap() {
         };
       })(),
       schema: { ok: data.missing.length === 0, missing: data.missing, absent: data.absent || [] },
-      options: ctx.repo.options(data.rows),
-      rows: data.rows,
+      options: options,
+      rows: rows,
+      sheets: sheets,
+      warnings: warnings,
       spreadsheetName: ctx.ss.getName(),
       lineNotify: lineNotifyOn_(),
     });
@@ -206,10 +267,62 @@ function Api_createRequest(input) {
   return guard_(function (ctx) {
     var denied = denied_(ctx);
     if (denied) return denied;
-    var options = ctx.repo.options();
+    var options = optionsFor_(ctx);
     var v = Domain.validateCreate(input || {}, options);
     if (!v.ok) return Config.fail('VALIDATION', { fields: v.errors });
     return ctx.repo.create(input, ctx.email);
+  });
+}
+
+/**
+ * Change an item's platform across sheets (EHP ↔ EHPv2, PM decision 2026-12-16): add it to the other sheet with the
+ * next ลำดับ there, then remove it here with the usual ลำดับ + full-row check (logged as MOVE). The row is checked
+ * before anything is written; if the removal still fails, the new row is taken back out.
+ * @param {{to:string, rowNumber:number, seq:number, snapshot:Object<string,string>, values:any}} req
+ */
+function Api_moveRequest(req) {
+  return guard_(function (ctx) {
+    var to = appKey_(req && req.to);
+    if (to === null || to === ctx.app)
+      return Config.fail('VALIDATION', { fields: { platform: 'ย้ายไปชีตนี้ไม่ได้' } });
+    var dst = context_(to);
+    if (!dst.ok) return dst;
+    var denied = denied_(ctx) || denied_(dst);
+    if (denied) return denied;
+    var rowNumber = Number(req.rowNumber);
+    var current = ctx.repo.readRow(rowNumber);
+    if (!current) return Config.fail('NOT_FOUND');
+    var seq = Domain.toInt(current.seq);
+    if (seq === null) return Config.fail('SEQ_INVALID');
+    if (seq !== Number(req.seq)) return Config.fail('SEQ_MISMATCH', { expected: req.seq, actual: seq });
+    var snapshot = req.snapshot && typeof req.snapshot === 'object' ? req.snapshot : null;
+    if (!snapshot) return Config.fail('VALIDATION', { fields: { _: 'snapshot' } });
+    /** @type {Object<string, {expected:string, actual:string}>} */
+    var conflicts = {};
+    Object.keys(snapshot).forEach(function (k) {
+      if (!Domain.isColumnKey(k) || current[k] === undefined) return;
+      if (Domain.clean(current[k]) !== Domain.clean(snapshot[k]))
+        conflicts[k] = { expected: Domain.clean(snapshot[k]), actual: Domain.clean(current[k]) };
+    });
+    if (Object.keys(conflicts).length) return Config.fail('CONFLICT', conflicts);
+    var values = req.values || {};
+    var v = Domain.validateCreate(values, optionsFor_(dst));
+    if (!v.ok) return Config.fail('VALIDATION', { fields: v.errors });
+
+    var made = dst.repo.create(values, ctx.email);
+    if (!made.ok) return made;
+    var where = (Config.APPS[to].label || 'ชีตหลัก') + ' #' + made.data.seq;
+    var gone = ctx.repo.remove(
+      { rowNumber: rowNumber, seq: seq, snapshot: snapshot, movedTo: where },
+      ctx.email,
+    );
+    if (!gone.ok) {
+      var back = dst.repo.readRow(made.data.rowNumber);
+      if (back)
+        dst.repo.remove({ rowNumber: made.data.rowNumber, seq: made.data.seq, snapshot: back }, ctx.email);
+      return gone;
+    }
+    return Config.ok({ app: to, seq: made.data.seq, rowNumber: made.data.rowNumber });
   });
 }
 
@@ -220,7 +333,7 @@ function Api_updateRequest(req) {
     if (denied) return denied;
     var current = ctx.repo.readRow(Number(req && req.rowNumber));
     if (!current) return Config.fail('NOT_FOUND');
-    var options = ctx.repo.options();
+    var options = optionsFor_(ctx);
     var v = Domain.validateUpdate(req.changes || {}, current, options);
     if (!v.ok) return Config.fail('VALIDATION', { fields: v.errors });
     return ctx.repo.update(req, ctx.email);

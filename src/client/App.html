@@ -22,6 +22,7 @@
 
     var state = {
       phase: 'loading',
+      app: APP, // this page's sheet ('' = main)
       error: null,
       rows: [],
       byId: {},
@@ -169,7 +170,8 @@
     // Calls that only read; everything else changes data and must wait for fresh data (snapshot, 2026-11-20).
     var READ_ONLY_API = ['Api_bootstrap', 'Api_heartbeat', 'Api_itemHistory', 'Api_listAccess', 'Api_listDeleted', 'Api_taiga', 'Api_activity'];
 
-    function api(name, arg) {
+    /** @param {string} [app] which sheet (default: this page's); a row's own sheet is row.src (2026-12-16) */
+    function api(name, arg, app) {
       if (state.stale && READ_ONLY_API.indexOf(name) === -1) {
         return Promise.resolve({ ok: false, code: 'STALE', message: 'กำลังโหลดข้อมูลล่าสุดจากชีต รอสักครู่แล้วลองใหม่อีกครั้ง' });
       }
@@ -182,7 +184,7 @@
             console.error(name, err);
             resolve({ ok: false, code: 'ERROR', message: 'เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่' });
           })
-          .Api_run(APP, name, arg); // Api_run picks this page's sheet, then runs the named Api_* function
+          .Api_run(app === undefined ? APP : app, name, arg); // Api_run picks this page's sheet, then runs the named Api_* function
       });
     }
 
@@ -197,7 +199,7 @@
       var r = route();
       if (r.name === 'items' && r.id) {
         var row = state.byId[r.id];
-        return { view: 'edit', seq: row && row.seq !== null ? row.seq : null };
+        return { view: 'edit', seq: row && row.seq !== null && row.src === APP ? row.seq : null }; // ลำดับ of this sheet only
       }
       if (r.name === 'my-work' && r.id === 'pm') return { view: 'my-work-pm', seq: null };
       return { view: r.name, seq: null };
@@ -381,15 +383,28 @@
       state.options = b.options;
       state.schema = b.schema;
       state.loadedAt = b.loadedAt;
-      var rows = b.rows.map(function (r) { return D.enrich(r, b.today); });
-      var seqCounts = D.countSeq(rows);
+      // Rows may come from more than one sheet (EHP + EHPv2, 2026-12-16): r.src is the row's sheet. ลำดับ is
+      // counted per sheet, and rows of another sheet get ids like ehpv2:3 so they never share an id or a link.
+      state.sheets = b.sheets || [];
+      var rows = b.rows.map(function (r) {
+        var e = D.enrich(r, b.today);
+        e.src = typeof r.src === 'string' ? r.src : APP;
+        return e;
+      });
+      var countsBySrc = {};
+      rows.forEach(function (r) {
+        if (!countsBySrc[r.src]) countsBySrc[r.src] = D.countSeq(rows.filter(function (x) { return x.src === r.src; }));
+      });
       state.byId = {};
       rows.forEach(function (r) {
+        var seqCounts = countsBySrc[r.src];
         r.issues = D.detectIssues(r, b.options, seqCounts);
         // duplicate ลำดับ must not share an id, or links/moves could hit the wrong row
         if (r.seq !== null && seqCounts[r.seq] > 1) r.id = 'row:' + r.rowNumber;
+        if (r.src !== APP) r.id = r.src + ':' + r.id;
         state.byId[r.id] = r;
       });
+      if (!stale && b.warnings && b.warnings.length) UI.toast(b.warnings.join(' · '), 'error');
       state.rows = rows;
       if (!(state.history && state.history.loading)) state.history = null; // reload history next time (keep an in-flight load)
       state.phase = 'ready';
@@ -667,6 +682,19 @@
     }
 
     /** After the sheet is saved: send the item's status to Taiga, then leave the form. */
+    /** The sheet an item of this platform lives in: EHPv2 → its own sheet, anything else → this page's sheet. */
+    function sheetFor(platform) {
+      var s = (state.sheets || []).filter(function (x) { return x.platform === platform; })[0];
+      return s ? s.app : APP;
+    }
+    function idFor(app, seq) {
+      return app !== APP ? app + ':' + seq : String(seq);
+    }
+    function sheetName(app) {
+      var s = (state.sheets || []).filter(function (x) { return x.app === app; })[0];
+      return s ? 'ชีต ' + s.label : 'ชีตหลัก';
+    }
+
     function thenSync(wanted, id, done) {
       if (!wanted) return done();
       return pushTaiga(id, true).then(done);
@@ -692,7 +720,8 @@
         }
         btn.disabled = true;
         btn.textContent = 'กำลังบันทึก…';
-        return api('Api_createRequest', values).then(function (res) {
+        var app = sheetFor(values.platform);
+        return api('Api_createRequest', values, app).then(function (res) {
           if (!res.ok) {
             failMessage(res, true);
             return render();
@@ -700,7 +729,8 @@
           UI.toast('บันทึกรายการใหม่แล้ว ลำดับที่ ' + res.data.seq);
           resetForm();
           return load().then(function () {
-            return thenSync(sync, String(res.data.seq), function () { go('#/items/' + res.data.seq); });
+            var id = idFor(app, res.data.seq);
+            return thenSync(sync, id, function () { go('#/items/' + id); });
           });
         });
       }
@@ -725,17 +755,42 @@
 
     /** @param {boolean} [inForm] failures shown on the item form (default: when a button is given) */
     function saveChanges(row, changes, btn, inForm) {
+      var target = changes.platform ? sheetFor(changes.platform.to) : row.src;
+      if (target !== row.src) return moveRow(row, changes, target, btn, inForm);
       if (btn) {
         btn.disabled = true;
         btn.textContent = 'กำลังบันทึก…';
       }
-      return api('Api_updateRequest', { rowNumber: row.rowNumber, seq: row.seq, changes: changes }).then(function (res) {
+      return api('Api_updateRequest', { rowNumber: row.rowNumber, seq: row.seq, changes: changes }, row.src).then(function (res) {
         if (!res.ok) {
           failMessage(res, inForm === undefined ? !!btn : inForm);
           render();
           return false;
         }
         UI.toast('บันทึกการแก้ไขแล้ว (' + res.data.written.map(function (k) { return D.COLUMN_BY_KEY[k].header; }).join(', ') + ')');
+        resetForm();
+        return load().then(function () { return true; });
+      });
+    }
+
+    /**
+     * A platform change across sheets (EHP ↔ EHPv2, PM decision 2026-12-16): the server adds the item to the other
+     * sheet with its next ลำดับ and removes it here, after the usual ลำดับ + whole-row check.
+     */
+    function moveRow(row, changes, to, btn, inForm) {
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'กำลังย้าย…';
+      }
+      var values = Object.assign({}, row.raw);
+      Object.keys(changes).forEach(function (k) { values[k] = changes[k].to; });
+      return api('Api_moveRequest', { to: to, rowNumber: row.rowNumber, seq: row.seq, snapshot: row.raw, values: values }, row.src).then(function (res) {
+        if (!res.ok) {
+          failMessage(res, inForm === undefined ? !!btn : inForm);
+          render();
+          return false;
+        }
+        UI.toast('ย้ายรายการ #' + row.seq + ' ไป' + sheetName(to) + ' แล้ว เป็นลำดับที่ ' + res.data.seq);
         resetForm();
         return load().then(function () { return true; });
       });
@@ -1034,7 +1089,7 @@
           (target.is_closed ? ' สถานะนี้ปิดงานใน Taiga' : ''), 'ส่งไป Taiga');
       }).then(function (yes) {
         if (!yes) throw cancelled;
-        return api('Api_taigaPushCheck', { rowNumber: row.rowNumber, seq: row.seq, status: row.raw.status });
+        return api('Api_taigaPushCheck', { rowNumber: row.rowNumber, seq: row.seq, status: row.raw.status }, row.src);
       }).then(function (res) {
         if (!res.ok) throw res;
         return TaigaApi.saveStatus(item, target.id).catch(function (e) {
@@ -1044,7 +1099,7 @@
         });
       }).then(function () {
         settle(target.name);
-        return api('Api_logTaigaPush', { rowNumber: row.rowNumber, seq: row.seq, from: item.status, to: target.name });
+        return api('Api_logTaigaPush', { rowNumber: row.rowNumber, seq: row.seq, from: item.status, to: target.name }, row.src);
       }).then(function (res) {
         if (res.ok) UI.toast('ปรับ Taiga รายการ #' + row.seq + ' เป็น "' + target.name + '" แล้ว');
         else UI.toast('ปรับ Taiga แล้ว แต่บันทึกประวัติในแอปไม่สำเร็จ', 'error');
@@ -1153,8 +1208,10 @@
           ta.value = res.message || 'โหลดข้อมูลไม่สำเร็จ ลองใหม่อีกครั้ง';
           return;
         }
-        var rep = D.dailyReport({ date: day, rows: state.rows, log: res.data.log, taiga: res.data.taiga });
-        ta.value = D.dailyReportText(rep, { reporter: state.myName(), today: state.today, rows: state.rows });
+        // the log holds this sheet's ลำดับ only, so match it to this sheet's rows (EHPv2 rows have their own ลำดับ)
+        var own = state.rows.filter(function (x) { return x.src === APP; });
+        var rep = D.dailyReport({ date: day, rows: own, log: res.data.log, taiga: res.data.taiga });
+        ta.value = D.dailyReportText(rep, { reporter: state.myName(), today: state.today, rows: own });
       });
     }
 
@@ -1216,7 +1273,7 @@
           if (!yes) return;
           el.disabled = true;
           // the server re-checks ลำดับ and every column against what this screen shows, under the lock
-          api('Api_deleteRequest', { rowNumber: row.rowNumber, seq: row.seq, snapshot: row.raw }).then(function (res) {
+          api('Api_deleteRequest', { rowNumber: row.rowNumber, seq: row.seq, snapshot: row.raw }, row.src).then(function (res) {
             if (!res.ok) {
               el.disabled = false;
               return failMessage(res, true), render();
@@ -1331,13 +1388,15 @@
       },
       'reload-access': function () { state.access = null; render(); },
       'history-load': function (el, ev) {
-        var seq = Number(el.getAttribute('data-seq'));
-        if (state.history && state.history.seq === seq && !state.history.error) return; // <details> toggles itself
+        var id = el.getAttribute('data-id'); // the row id: two sheets may both have a #1 (2026-12-16)
+        var hrow = state.byId[id];
+        if (!hrow) return;
+        if (state.history && state.history.seq === id && !state.history.error) return; // <details> toggles itself
         if (ev) ev.preventDefault();
-        state.history = { seq: seq, loading: true };
+        state.history = { seq: id, loading: true };
         render();
-        api('Api_itemHistory', seq).then(function (res) {
-          state.history = res.ok ? { seq: seq, list: res.data } : { seq: seq, error: res.message };
+        api('Api_itemHistory', hrow.seq, hrow.src).then(function (res) {
+          state.history = res.ok ? { seq: id, list: res.data } : { seq: id, error: res.message };
           if (route().name === 'items') render();
         });
       },
