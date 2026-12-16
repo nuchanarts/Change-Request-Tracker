@@ -48,6 +48,13 @@ test('"ส่งสรุปตอนนี้" queues the digest for แมว�
   expect(msgs[0]).toContain('📋 สรุปงานประจำสัปดาห์');
 });
 
+test('an instance with LINE_NOTIFY=off (EHPv2, no แมวส้ม) hides the LINE panel', async ({ page }) => {
+  await open(page, '/?nolinebot=1#/access');
+  await expect(page.getByRole('button', { name: 'ดูรายการที่ถูกลบ' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'แจ้งเตือน LINE ผ่านแมวส้ม' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'ส่งสรุปตอนนี้ (ทดสอบ)' })).toHaveCount(0);
+});
+
 test('viewers see history but not the admin panels', async ({ page }) => {
   await open(page, '/?viewer=1#/access');
   await expect(page.getByRole('button', { name: 'ดูรายการที่ถูกลบ' })).toHaveCount(0);

@@ -105,6 +105,16 @@ function guard_(fn) {
   }
 }
 
+/** False when Script Property LINE_NOTIFY is 'off' (no แมวส้ม sends this instance's _app_notify). */
+function lineNotifyOn_() {
+  var v = PropertiesService.getScriptProperties().getProperty(Config.PROP_LINE_NOTIFY);
+  return (
+    String(v || '')
+      .trim()
+      .toLowerCase() !== 'off'
+  );
+}
+
 /** Load everything the page needs in one round trip (constitution XIV). */
 function Api_bootstrap() {
   return guard_(function (ctx) {
@@ -126,6 +136,7 @@ function Api_bootstrap() {
       options: ctx.repo.options(data.rows),
       rows: data.rows,
       spreadsheetName: ctx.ss.getName(),
+      lineNotify: lineNotifyOn_(),
     });
   });
 }
@@ -399,6 +410,7 @@ function digestMessages_(ctx) {
  */
 function weeklyDigest() {
   var res = guard_(function (ctx) {
+    if (!lineNotifyOn_()) return Config.fail('LINE_OFF');
     var d = digestMessages_(ctx);
     var week = Domain.weekRange(d.today).from;
     return ctx.repo.enqueueNotify(
@@ -415,6 +427,7 @@ function weeklyDigest() {
 function Api_queueDigestNow() {
   return guard_(function (ctx) {
     if (!ctx.repo.isAdmin(ctx.email, owner_(ctx))) return Config.fail('NOT_ADMIN');
+    if (!lineNotifyOn_()) return Config.fail('LINE_OFF');
     var d = digestMessages_(ctx);
     var stamp = Utilities.formatDate(new Date(), Config.TZ, 'yyyy-MM-dd HH:mm:ss');
     return ctx.repo.enqueueNotify('digest-now:' + stamp, 'สรุป (กดส่งเอง)', d.messages);

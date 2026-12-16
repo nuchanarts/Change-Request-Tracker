@@ -784,7 +784,8 @@
     }
 
     /** Admins: LINE digest via แมวส้ม (the app only queues messages in _app_notify). */
-    function notifyPanel() {
+    function notifyPanel(state) {
+      if (state.lineNotify === false) return ''; // LINE_NOTIFY=off: no แมวส้ม on this instance (EHPv2)
       return '<section class="panel" aria-labelledby="ntf-h"><h2 id="ntf-h">แจ้งเตือน LINE ผ่านแมวส้ม</h2>' +
         '<p class="muted">ทุกเช้าวันจันทร์ ระบบจะเตรียมสรุปงานเกินกำหนดและงานสัปดาห์นี้ของนักพัฒนาแต่ละคนไว้ในชีต _app_notify แล้วแมวส้มจะส่งเข้า LINE</p>' +
         '<button class="btn" data-action="digest-now">ส่งสรุปตอนนี้ (ทดสอบ)</button></section>';

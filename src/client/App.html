@@ -361,6 +361,7 @@
     function applyBootstrap(b, stale) {
       state.today = b.today;
       state.user = b.user;
+      state.lineNotify = b.lineNotify !== false; // older servers send nothing: keep the panel
       state.options = b.options;
       state.schema = b.schema;
       state.loadedAt = b.loadedAt;

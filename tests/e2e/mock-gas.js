@@ -3,7 +3,7 @@
  * URL options: ?viewer=1 (view-only user), ?latency=ms, ?fail=bootstrap (simulate a server error),
  * ?presence=editing (a fake teammate is editing item 1),
  * ?notester=1 (sheet without the optional ผู้ทดสอบ column), ?sharefail=1 (sharing the sheet fails),
- * ?notaiga=1 (the bot's Taiga log is missing).
+ * ?notaiga=1 (the bot's Taiga log is missing), ?nolinebot=1 (LINE_NOTIFY=off, as on EHPv2).
  */
 (function () {
   'use strict';
@@ -275,6 +275,7 @@
           return String(r.detail || '').trim();
         }),
         spreadsheetName: '[ตัวอย่าง] ข้อมูลจำลอง ไม่ใช่ข้อมูลจริง',
+        lineNotify: params.get('nolinebot') !== '1',
       });
     },
     Api_createRequest: function (input) {

@@ -24,6 +24,7 @@ var Config = (function () {
     SEQ_TAKEN:
       'เลขลำดับของรายการนี้ถูกใช้โดยรายการอื่นในชีตแล้ว จึงกู้คืนไม่ได้ (หรือกู้คืนไปแล้ว) กรุณาโหลดข้อมูลใหม่',
     NOT_DELETED: 'ไม่พบบันทึกการลบนี้ใน _app_log กรุณาโหลดรายการใหม่',
+    LINE_OFF: 'แอปชุดนี้ไม่ได้เชื่อมกับแมวส้ม จึงไม่มีการส่งแจ้งเตือนเข้า LINE',
     ERROR: 'เกิดข้อผิดพลาดที่ไม่คาดคิด กรุณาลองใหม่ หากยังพบปัญหาให้แจ้งผู้ดูแลระบบ',
   };
 
@@ -41,6 +42,8 @@ var Config = (function () {
   return {
     TZ: 'Asia/Bangkok',
     PROP_SPREADSHEET_ID: 'SPREADSHEET_ID',
+    // 'off' on an instance with no แมวส้ม reading its _app_notify (EHPv2, 2026-12-16): hides the LINE panel, queues nothing
+    PROP_LINE_NOTIFY: 'LINE_NOTIFY',
     SHEETS: {
       main: 'ข้อมูลขอแก้ไขโปรแกรม',
       people: 'รายชื่อ',
