@@ -18,12 +18,14 @@ var Config = (function () {
     NOT_ADMIN: 'เฉพาะผู้ดูแลเท่านั้นที่จัดการสิทธิ์ได้',
     LAST_ADMIN: 'ต้องมีผู้ดูแลอย่างน้อย 1 คนที่ยังใช้งานได้ จึงลดสิทธิ์หรือระงับคนนี้ไม่ได้',
     VALIDATION: 'กรุณาตรวจสอบข้อมูลที่กรอกอีกครั้ง',
-    CONFIG: 'ยังไม่ได้ตั้งค่า SPREADSHEET_ID ใน Script Properties ของแอป กรุณาแจ้งผู้ดูแลระบบ',
+    CONFIG:
+      'ยังไม่ได้ตั้งค่า SPREADSHEET_ID ใน Script Properties ของแอป (หรือลิงก์มี ?app= ที่ไม่รู้จัก) กรุณาแจ้งผู้ดูแลระบบ',
     NAME_BY_ADMIN: 'ชื่อของแต่ละคนกำหนดโดยผู้ดูแลในหน้า จัดการสิทธิ์ กรุณาแจ้งผู้ดูแลถ้าชื่อไม่ถูกต้อง',
     NO_ACCESS: 'บัญชีนี้ไม่มีสิทธิ์เปิดชีตข้อมูล กรุณาขอสิทธิ์จาก PM เจ้าของชีต แล้วเปิดแอปใหม่',
     SEQ_TAKEN:
       'เลขลำดับของรายการนี้ถูกใช้โดยรายการอื่นในชีตแล้ว จึงกู้คืนไม่ได้ (หรือกู้คืนไปแล้ว) กรุณาโหลดข้อมูลใหม่',
     NOT_DELETED: 'ไม่พบบันทึกการลบนี้ใน _app_log กรุณาโหลดรายการใหม่',
+    LINE_OFF: 'แอปชุดนี้ไม่ได้เชื่อมกับแมวส้ม จึงไม่มีการส่งแจ้งเตือนเข้า LINE',
     ERROR: 'เกิดข้อผิดพลาดที่ไม่คาดคิด กรุณาลองใหม่ หากยังพบปัญหาให้แจ้งผู้ดูแลระบบ',
   };
 
@@ -40,7 +42,15 @@ var Config = (function () {
 
   return {
     TZ: 'Asia/Bangkok',
-    PROP_SPREADSHEET_ID: 'SPREADSHEET_ID',
+    /**
+     * Sheets served by this one project (2026-12-16), picked by ?app=<key> on the web app URL. Each key reads its
+     * own Script Property for the Spreadsheet ID; an unknown key opens nothing. line: แมวส้ม sends that sheet's
+     * _app_notify to LINE (only the main sheet has the bot), so other apps hide the LINE panel and queue nothing.
+     */
+    APPS: {
+      '': { prop: 'SPREADSHEET_ID', line: true, label: '' },
+      ehpv2: { prop: 'SPREADSHEET_ID_EHPV2', line: false, label: 'EHPv2' },
+    },
     SHEETS: {
       main: 'ข้อมูลขอแก้ไขโปรแกรม',
       people: 'รายชื่อ',

@@ -4,14 +4,32 @@
  * Each Api_* function: check permission → Domain validation → Repo → Result. Never throws (constitution IX).
  */
 
-/** Serve the single-page app. */
-function doGet() {
+/**
+ * Which sheet this execution works on: a key of Config.APPS ('' = the main sheet). Each google.script.run call
+ * is its own execution, so Api_run sets it once per request and nothing leaks between requests.
+ */
+var APP_ = '';
+
+/** Normalised app key from a URL / client value, or null when it is not one of Config.APPS. @param {any} raw */
+function appKey_(raw) {
+  var key = String(raw || '')
+    .trim()
+    .toLowerCase();
+  return Object.prototype.hasOwnProperty.call(Config.APPS, key) ? key : null;
+}
+
+/** Serve the single-page app; ?app=ehpv2 serves the same app on the EHPv2 sheet. @param {any} [e] */
+function doGet(e) {
+  var app = appKey_(e && e.parameter && e.parameter.app);
+  if (app === null)
+    return HtmlService.createHtmlOutput('<p>ไม่รู้จักแอปในลิงก์นี้ (?app=) กรุณาตรวจสอบลิงก์อีกครั้ง</p>');
   var page = HtmlService.createTemplateFromFile('Index');
+  page.app = app;
   // who opened the page: a remembered copy of the data is shown only to the same account (security review 2026-11-20)
   page.viewer = String(Session.getActiveUser().getEmail() || '').toLowerCase();
   return page
     .evaluate()
-    .setTitle('ติดตามรายการขอแก้ไขโปรแกรม')
+    .setTitle('ติดตามรายการขอแก้ไขโปรแกรม' + (app ? ' ' + Config.APPS[app].label : ''))
     .addMetaTag('viewport', 'width=device-width, initial-scale=1')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
 }
@@ -27,9 +45,43 @@ function today_() {
   return { y: p[0], m: p[1], d: p[2] };
 }
 
+/** The cache as seen by this app: keys get an 'ehpv2:' prefix so two sheets never share cached data. @param {any} cache */
+function appCache_(cache) {
+  if (!APP_) return cache;
+  var p = APP_ + ':';
+  return {
+    get: function (/** @type {string} */ k) {
+      return cache.get(p + k);
+    },
+    put: function (/** @type {string} */ k, /** @type {string} */ v, /** @type {number} */ s) {
+      return cache.put(p + k, v, s);
+    },
+    remove: function (/** @type {string} */ k) {
+      return cache.remove(p + k);
+    },
+  };
+}
+
+/**
+ * The one entry point the page calls: picks the sheet for this request, then runs the named Api_* function.
+ * An unknown app or a name that is not an Api_* function opens nothing.
+ * @param {string} app @param {string} name @param {any} [arg]
+ */
+function Api_run(app, name, arg) {
+  var key = appKey_(app);
+  if (key === null) return Config.fail('CONFIG');
+  var fn =
+    /^Api_[A-Za-z]+$/.test(String(name)) && name !== 'Api_run' ? /** @type {any} */ (globalThis)[name] : null;
+  if (typeof fn !== 'function') return Config.fail('ERROR');
+  APP_ = key;
+  return fn(arg);
+}
+
 /** Open the configured spreadsheet and build a Repo; returns a Result on configuration/access errors. */
 function context_() {
-  var id = PropertiesService.getScriptProperties().getProperty(Config.PROP_SPREADSHEET_ID);
+  var app = Config.APPS[APP_];
+  if (!app) return Config.fail('CONFIG');
+  var id = PropertiesService.getScriptProperties().getProperty(app.prop);
   if (!id) return Config.fail('CONFIG');
   var ss;
   try {
@@ -43,8 +95,8 @@ function context_() {
     getLock: function () {
       return LockService.getScriptLock();
     },
-    cache: CacheService.getScriptCache(),
-    userCache: CacheService.getUserCache(),
+    cache: appCache_(CacheService.getScriptCache()),
+    userCache: appCache_(CacheService.getUserCache()),
     effectiveEmail: function () {
       return Session.getEffectiveUser().getEmail();
     },
@@ -105,6 +157,11 @@ function guard_(fn) {
   }
 }
 
+/** True only for an app whose _app_notify แมวส้ม sends to LINE (Config.APPS[].line). */
+function lineNotifyOn_() {
+  return !!(Config.APPS[APP_] && Config.APPS[APP_].line);
+}
+
 /** Load everything the page needs in one round trip (constitution XIV). */
 function Api_bootstrap() {
   return guard_(function (ctx) {
@@ -126,6 +183,7 @@ function Api_bootstrap() {
       options: ctx.repo.options(data.rows),
       rows: data.rows,
       spreadsheetName: ctx.ss.getName(),
+      lineNotify: lineNotifyOn_(),
     });
   });
 }
@@ -399,6 +457,7 @@ function digestMessages_(ctx) {
  */
 function weeklyDigest() {
   var res = guard_(function (ctx) {
+    if (!lineNotifyOn_()) return Config.fail('LINE_OFF');
     var d = digestMessages_(ctx);
     var week = Domain.weekRange(d.today).from;
     return ctx.repo.enqueueNotify(
@@ -415,6 +474,7 @@ function weeklyDigest() {
 function Api_queueDigestNow() {
   return guard_(function (ctx) {
     if (!ctx.repo.isAdmin(ctx.email, owner_(ctx))) return Config.fail('NOT_ADMIN');
+    if (!lineNotifyOn_()) return Config.fail('LINE_OFF');
     var d = digestMessages_(ctx);
     var stamp = Utilities.formatDate(new Date(), Config.TZ, 'yyyy-MM-dd HH:mm:ss');
     return ctx.repo.enqueueNotify('digest-now:' + stamp, 'สรุป (กดส่งเอง)', d.messages);

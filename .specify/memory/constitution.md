@@ -1,7 +1,11 @@
 <!--
 SYNC IMPACT REPORT
 ==================
-Version change: 7.1.0 → 7.2.0 (MINOR: the Taiga exception may also be used from the นักพัฒนา page cards, by the same
+Version change: 7.2.0 → 7.3.0 (MINOR: one project may serve more than one sheet: ?app=<key> on the web app URL picks
+the sheet (each key has its own Script Property, e.g. SPREADSHEET_ID_EHPV2); an unknown key opens nothing and never
+falls back to the main sheet. Only the main sheet has แมวส้ม, so other apps show no LINE panel and queue nothing.
+Every other rule applies to each sheet. User request 2026-12-16.)
+Previous: 7.1.0 → 7.2.0 (MINOR: the Taiga exception may also be used from the นักพัฒนา page cards, by the same
 tick, now labelled "ปรับ Taiga ด้วย"; the daily report may open the BMS Life blog page in a new tab, sending nothing.
 Every other condition is unchanged. User request 2026-11-26.)
 Previous: 7.0.0 → 7.1.0 (MINOR: the Taiga exception may also be used from the item form, by a tick next to
@@ -140,6 +144,7 @@ Follow-up TODOs: none.
 ### VIII. เรียบง่ายและไม่พึ่งของภายนอก (Simplicity)
 
 - Stack: **Google Apps Script Web App** (`HtmlService`) เป็น **project แบบ standalone แยกจาก project ที่ผูกกับชีต** และเปิดชีตด้วย `SpreadsheetApp.openById()` โดยอ่าน Spreadsheet ID จาก Script Properties (`SPREADSHEET_ID`) เพื่อให้ project ทดสอบชี้ไปที่สำเนา และ project จริงชี้ไปที่ชีตจริง โดยใช้โค้ดชุดเดียวกัน
+- **หลายชีตในโปรเจกต์เดียว** (2026-12-16): ลิงก์แอปที่มี `?app=<key>` ใช้ชีตของ key นั้น (เช่น `?app=ehpv2` อ่าน ID จาก `SPREADSHEET_ID_EHPV2`) ทุกการเรียก server ต้องส่ง key นี้ไปด้วย key ที่ไม่รู้จักหรือยังไม่ได้ตั้ง ID ต้องไม่เปิดชีตใดเลย ห้ามถอยไปใช้ชีตหลัก cache และข้อมูลที่จำไว้ในเบราว์เซอร์ต้องแยกตาม key กฎทุกข้อในเอกสารนี้ใช้กับทุกชีต และชีตที่ไม่มีแมวส้มต้องไม่แสดงหรือส่งแจ้งเตือน LINE
 - **ห้ามแตะต้อง project ที่ผูกกับชีต** (ซึ่งมีบอท LINE "แมวส้ม" อยู่) ห้าม push, pull เพื่อแก้ไข หรือ deploy ทับ project นั้น
 - ไฟล์โค้ดใน Apps Script แยกตามหน้าที่ได้หลายไฟล์ เพื่อให้เป็นไปตาม Principle XI–XII โดยมีโครงหลักดังนี้:
   - `.gs` ฝั่ง server: `Code.gs` (entry point: `doGet` และฟังก์ชันที่ UI เรียก), ไฟล์ domain (กฎธุรกิจที่ไม่มี I/O), และไฟล์ data-access (อ่านและเขียนชีต)
@@ -320,4 +325,4 @@ Follow-up TODOs: none.
 - ทุก plan และทุก review ต้องตรวจว่าเป็นไปตาม constitution นี้ ความซับซ้อนที่ไม่มีเหตุผลรองรับจะทำให้รวมงานไม่ได้
 - คำแนะนำสำหรับ agent อยู่ใน `CLAUDE.md` และต้องสอดคล้องกับเอกสารนี้เสมอ
 
-**Version**: 7.2.0 | **Ratified**: 2026-11-11 | **Last Amended**: 2026-11-26
+**Version**: 7.3.0 | **Ratified**: 2026-11-11 | **Last Amended**: 2026-12-16
