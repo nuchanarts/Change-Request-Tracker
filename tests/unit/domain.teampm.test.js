@@ -11,7 +11,8 @@ const mk = (seq, pm) =>
 
 describe('PM team filter', () => {
   it('offers one choice per team, named by the team only (no PM names, user 2026-11-16)', () => {
-    expect(D.pmTeams(PMS)).toEqual([
+    const byPm = D.pmTeams(PMS).filter((t) => !t.platforms);
+    expect(byPm).toEqual([
       { label: 'ทีม EHP/NHIP', pms: ['นุชนารถ (แก๊ส)', 'กษิดิ์เดช (พี่ป้อง)'] },
       { label: 'ทีม EHP INET', pms: ['วนิดา (แพท)', 'ทิพวรรณ (พี่ส้ม)'] },
     ]);
@@ -38,8 +39,10 @@ describe('PM team filter', () => {
     expect(seqs('ทีม EHP INET')).toEqual([3, 6]);
   });
 
-  it('leaves out a team whose PMs are not in the PM list', () => {
-    expect(D.pmTeams(['วนิดา (แพท)'])).toEqual([{ label: 'ทีม EHP INET', pms: ['วนิดา (แพท)'] }]);
+  it('leaves out a team whose PMs are not in the PM list (platform teams are always offered)', () => {
+    expect(D.pmTeams(['วนิดา (แพท)']).filter((t) => !t.platforms)).toEqual([
+      { label: 'ทีม EHP INET', pms: ['วนิดา (แพท)'] },
+    ]);
   });
 });
 
@@ -66,5 +69,60 @@ describe('งาน PM for a team', () => {
 
   it('a single PM name still works as before', () => {
     expect(seqs(openOf(D.groupMyWeek(rows, 'วนิดา (แพท)', 'pm', today)))).toEqual([3]);
+  });
+});
+
+// "ตอนที่เลือก ทีม EHP/NHIP อยากให้มี ทีม EHPv2 ให้เลือกได้ด้วย และก็มี EHP/NHIP/EHPv2" (user, 2026-12-17):
+// ทีม EHPv2 = every item of platform EHPv2 whoever its PM is; ทีม EHP/NHIP/EHPv2 = ทีม EHP/NHIP's work + all EHPv2.
+describe('EHPv2 teams', () => {
+  const mkp = (seq, pm, platform) =>
+    D.enrich(
+      { rowNumber: seq + 1, seq: String(seq), detail: 'x', status: 'กำลังพัฒนา', pm, platform },
+      today,
+    );
+  const rows = [
+    mkp(1, 'นุชนารถ (แก๊ส)', 'EHP'),
+    mkp(2, 'วนิดา (แพท)', 'EHPv2'),
+    mkp(3, '', 'EHPv2'),
+    mkp(4, 'วนิดา (แพท)', 'NHIP'),
+    mkp(5, 'กษิดิ์เดช (พี่ป้อง)', 'EHPv2'),
+  ];
+
+  it('offers ทีม EHPv2 and ทีม EHP/NHIP/EHPv2 right after ทีม EHP/NHIP', () => {
+    expect(D.pmTeams(PMS).map((t) => t.label)).toEqual([
+      'ทีม EHP/NHIP',
+      'ทีม EHPv2',
+      'ทีม EHP/NHIP/EHPv2',
+      'ทีม EHP INET',
+    ]);
+  });
+
+  it('ทีม EHPv2 keeps every EHPv2 item, any PM or none', () => {
+    const seqs = D.applyFilters(rows, { pm: D.pmFilter('ทีม EHPv2', PMS) }).map((r) => r.seq);
+    expect(seqs).toEqual([2, 3, 5]);
+  });
+
+  it('ทีม EHP/NHIP/EHPv2 keeps ทีม EHP/NHIP work plus every EHPv2 item', () => {
+    const seqs = D.applyFilters(rows, { pm: D.pmFilter('ทีม EHP/NHIP/EHPv2', PMS) }).map((r) => r.seq);
+    expect(seqs).toEqual([1, 2, 3, 5]);
+  });
+
+  it('งาน PM shows the same rows for these teams', () => {
+    const open = (label) =>
+      ['overdue', 'thisWeek', 'nextWeek', 'later', 'noDue']
+        .flatMap((k) => D.groupMyWeek(rows, D.pmFilter(label, PMS), 'pm', today)[k])
+        .map((r) => r.seq)
+        .sort((a, b) => a - b);
+    expect(open('ทีม EHPv2')).toEqual([2, 3, 5]);
+    expect(open('ทีม EHP/NHIP/EHPv2')).toEqual([1, 2, 3, 5]);
+    expect(D.groupMyWork(rows, D.pmFilter('ทีม EHPv2', PMS), 'pm', today).total).toBe(3);
+  });
+
+  it('pmOnly drops the platform part (PM pickers such as the report)', () => {
+    expect(D.pmOnly(D.pmFilter('ทีม EHP/NHIP/EHPv2', PMS))).toEqual([
+      'นุชนารถ (แก๊ส)',
+      'กษิดิ์เดช (พี่ป้อง)',
+    ]);
+    expect(D.pmOnly(D.pmFilter('ทีม EHPv2', PMS))).toEqual([]);
   });
 });

@@ -353,10 +353,33 @@ var Domain = (function () {
 
   // PM teams for the shared PM filter (user request 2026-11-16), by nickname so the full names stay in
   // Config.PM_LIST only.
+  // A team may also take every item of some platforms, whoever its PM is (ทีม EHPv2, user request 2026-12-17).
   var PM_TEAMS = [
     { name: 'EHP/NHIP', nicks: ['แก๊ส', 'ป้อง'] },
+    { name: 'EHPv2', nicks: [], platforms: ['EHPv2'] },
+    { name: 'EHP/NHIP/EHPv2', nicks: ['แก๊ส', 'ป้อง'], platforms: ['EHPv2'] },
     { name: 'EHP INET', nicks: ['แพท', 'ส้ม'] },
   ];
+
+  // In a PM filter list, a platform a team takes whole is written with this prefix (never a PM name).
+  var TEAM_PLATFORM = '@platform:';
+
+  /** Does the row match a PM filter list (PMs and/or TEAM_PLATFORM entries)? @param {any} r @param {string[]} list */
+  function pmListMatches(r, list) {
+    if (list.indexOf(TEAM_PLATFORM + r.platform) !== -1) return true;
+    return (
+      splitPm(r.pm).some(function (p) {
+        return list.indexOf(p) !== -1;
+      }) || list.indexOf(r.pm) !== -1
+    );
+  }
+
+  /** The PM names of a PM filter list, without the platform part. @param {string[]} list */
+  function pmOnly(list) {
+    return (list || []).filter(function (p) {
+      return p.indexOf(TEAM_PLATFORM) !== 0;
+    });
+  }
 
   /** "นุชนารถ (แก๊ส)" → "แก๊ส", "ทิพวรรณ (พี่ส้ม)" → "ส้ม". @param {string} pm */
   function pmNick(pm) {
@@ -366,7 +389,8 @@ var Domain = (function () {
 
   /**
    * PM filter choices for the teams ("ทีม EHP/NHIP"), PMs in nickname order; teams with no PM in the list are left out.
-   * @param {string[]} pmList @returns {Array<{label:string, pms:string[]}>}
+   * A team with platforms is always offered and also carries them.
+   * @param {string[]} pmList @returns {Array<{label:string, pms:string[], platforms?:string[]}>}
    */
   function pmTeams(pmList) {
     var out = [];
@@ -378,7 +402,8 @@ var Domain = (function () {
         });
       });
       // team name only, no PM names in the label (user request 2026-11-16)
-      if (pms.length) out.push({ label: 'ทีม ' + t.name, pms: pms });
+      if (t.platforms) out.push({ label: 'ทีม ' + t.name, pms: pms, platforms: t.platforms.slice() });
+      else if (pms.length) out.push({ label: 'ทีม ' + t.name, pms: pms });
     });
     return out;
   }
@@ -393,7 +418,12 @@ var Domain = (function () {
     var team = pmTeams(pmList).filter(function (t) {
       return t.label === v;
     })[0];
-    return team ? team.pms.slice() : [v];
+    if (!team) return [v];
+    return team.pms.concat(
+      (team.platforms || []).map(function (p) {
+        return TEAM_PLATFORM + p;
+      }),
+    );
   }
 
   /** @param {string[]} names @param {string[]} [order] PM list order */
@@ -492,15 +522,7 @@ var Domain = (function () {
     f = f || {};
     return rows.filter(function (r) {
       if (!inList(f.platform, r.platform)) return false;
-      if (
-        f.pm &&
-        f.pm.length &&
-        !splitPm(r.pm).some(function (p) {
-          return f.pm.indexOf(p) !== -1;
-        }) &&
-        f.pm.indexOf(r.pm) === -1
-      )
-        return false;
+      if (f.pm && f.pm.length && !pmListMatches(r, f.pm)) return false;
       if (!inList(f.developer, r.developer === '' ? UNASSIGNED : r.developer)) return false;
       if (!inList(f.urgency, urgencyOf(r.urgency))) return false;
       if (!inList(f.issueType, r.issueType)) return false;
@@ -771,6 +793,7 @@ var Domain = (function () {
     if (role === 'developer' && name === ALL_DEVELOPERS) return r.developer !== '';
     if (role !== 'pm') return r[role] === name;
     var names = Array.isArray(name) ? name : [name];
+    if (names.indexOf(TEAM_PLATFORM + r.platform) !== -1) return true;
     return r.pms.some(function (/** @type {string} */ p) {
       return names.indexOf(p) !== -1;
     });
@@ -2453,6 +2476,7 @@ var Domain = (function () {
     pmTeams: pmTeams,
     ALL_DEVELOPERS: ALL_DEVELOPERS,
     pmFilter: pmFilter,
+    pmOnly: pmOnly,
     unassignedQueue: unassignedQueue,
     buildDigest: buildDigest,
     DIGEST_MAX_CHARS: DIGEST_MAX_CHARS,

@@ -1147,7 +1147,7 @@
     function openExport() {
       var saved = store(REPORT_KEY);
       // a PM-team filter opens the report with that team's PMs ticked
-      exportOpts = { pm: D.joinPm(D.pmFilter(state.filters.pm, state.options.pm || []), state.options.pm), since: typeof saved === 'number' ? saved : null };
+      exportOpts = { pm: D.joinPm(D.pmOnly(D.pmFilter(state.filters.pm, state.options.pm || [])), state.options.pm), since: typeof saved === 'number' ? saved : null };
       var dlg = document.getElementById('dialog');
       dlg.className = 'export-dialog';
       dlg.innerHTML = '<form id="export-form" method="dialog">' + Views.exportDialog(state, exportOpts, reportText()) + '</form>';
