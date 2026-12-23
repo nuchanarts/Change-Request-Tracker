@@ -1049,6 +1049,14 @@
         '<div class="export-opts">' +
         UI.multiPick({ name: 'rep-platform', label: 'แพลตฟอร์ม', options: state.options.platform, value: opts.platform, wide: true, hint: 'เลือกได้หลายแพลตฟอร์ม ถ้าไม่เลือกเลย = ทุกแพลตฟอร์ม' }) +
         UI.multiPick({ name: 'rep-pm', label: 'PM ผู้รับผิดชอบ', options: state.options.pm, value: opts.pm, wide: true, hint: 'เลือกได้หลายคน ถ้าไม่เลือกเลย = ทุกคน' }) +
+        // a week or a วันที่ปิดงาน range (user request 2026-12-23); empty = the usual monthly report
+        UI.select({ name: 'rep-period', label: 'ช่วงวันที่ปิดงาน', value: opts.period, emptyLabel: 'รายงานประจำเดือน (ไม่ระบุช่วง)',
+          groups: [{ label: 'เลือกช่วง', options: [
+            { value: 'week', label: 'สัปดาห์นี้' }, { value: 'lastweek', label: 'สัปดาห์ก่อน' },
+            { value: 'month', label: 'เดือนนี้' }, { value: 'lastmonth', label: 'เดือนก่อน' }, { value: 'custom', label: 'กำหนดเอง' }] }] }) +
+        '<div class="field"><span class="field-label" id="rep-range-l">ปิดงานตั้งแต่ – ถึง</span><div class="date-pair">' +
+        '<input type="date" id="rep-from" aria-label="ปิดงานตั้งแต่" value="' + esc(D.toIso(opts.from)) + '" />' +
+        '<input type="date" id="rep-to" aria-label="ปิดงานถึง" value="' + esc(D.toIso(opts.to)) + '" /></div></div>' +
         UI.input({ name: 'rep-since', label: 'ลำดับสุดท้ายของรายงานครั้งก่อน', value: opts.since === null || opts.since === undefined ? '' : String(opts.since), inputmode: 'numeric', tip: 'รายการที่มีลำดับมากกว่าเลขนี้นับเป็น "รายการขอแก้ไขใหม่" ระบบจำเลขล่าสุดให้ทุกครั้งที่คัดลอกหรือดาวน์โหลด' }) +
         '</div>' +
         '<label class="sr-only" for="rep-text">ข้อความรายงาน</label><textarea id="rep-text" class="export-text" readonly>' + esc(text) + '</textarea>' +

@@ -1143,7 +1143,8 @@
       return D.applyFilters(state.rows, { pm: D.splitPm(exportOpts.pm), platform: D.splitPm(exportOpts.platform) });
     }
     function reportText() {
-      return D.buildReport(reportRows(), state.today, { sinceSeq: exportOpts.since, pm: exportOpts.pm, platform: exportOpts.platform });
+      var range = exportOpts.from && exportOpts.to ? { from: exportOpts.from, to: exportOpts.to } : null;
+      return D.buildReport(reportRows(), state.today, { sinceSeq: exportOpts.since, pm: exportOpts.pm, platform: exportOpts.platform, closedRange: range });
     }
     /** The picked chips of a multi-pick field, in its option order. @param {HTMLFormElement} form @param {string} name @param {string[]} order */
     function pickedValues(form, name, order) {
@@ -1155,14 +1156,32 @@
     function openExport() {
       var saved = store(REPORT_KEY);
       // a PM-team filter opens the report with that team's PMs ticked
-      exportOpts = { pm: D.joinPm(D.pmOnly(D.pmFilter(state.filters.pm, state.options.pm || [])), state.options.pm), platform: state.filters.platform || '', since: typeof saved === 'number' ? saved : null };
+      exportOpts = { pm: D.joinPm(D.pmOnly(D.pmFilter(state.filters.pm, state.options.pm || [])), state.options.pm), platform: state.filters.platform || '', period: '', from: null, to: null, since: typeof saved === 'number' ? saved : null };
       var dlg = document.getElementById('dialog');
       dlg.className = 'export-dialog';
       dlg.innerHTML = '<form id="export-form" method="dialog">' + Views.exportDialog(state, exportOpts, reportText()) + '</form>';
       dlg.showModal();
     }
-    function refreshExport() {
+    /** @param {Element} [changed] the control that changed */
+    function refreshExport(changed) {
       var form = document.getElementById('export-form');
+      var periodSel = form.elements['rep-period'];
+      var fromEl = document.getElementById('rep-from');
+      var toEl = document.getElementById('rep-to');
+      if (changed === periodSel) {
+        // a named period fills the dates; "กำหนดเอง" keeps them; none clears them
+        var rg = D.reportPeriod(periodSel.value, state.today);
+        if (rg) { fromEl.value = D.toIso(rg.from); toEl.value = D.toIso(rg.to); }
+        else if (!periodSel.value) { fromEl.value = ''; toEl.value = ''; }
+      } else if (changed === fromEl || changed === toEl) {
+        periodSel.value = fromEl.value || toEl.value ? 'custom' : '';
+      }
+      exportOpts.period = periodSel.value;
+      exportOpts.from = D.fromIso(fromEl.value);
+      exportOpts.to = D.fromIso(toEl.value);
+      if (exportOpts.from && exportOpts.to && D.compareDate(exportOpts.from, exportOpts.to) > 0) {
+        var swap = exportOpts.from; exportOpts.from = exportOpts.to; exportOpts.to = swap;
+      }
       var sinceRaw = form.elements['rep-since'].value.trim();
       exportOpts.pm = pickedValues(form, 'rep-pm', state.options.pm);
       exportOpts.platform = pickedValues(form, 'rep-platform', state.options.platform);
@@ -1560,7 +1579,7 @@
         input[ev.target.getAttribute('data-field')] = ev.target.value;
         return saveAccess(input);
       }
-      if (form && form.id === 'export-form') return refreshExport();
+      if (form && form.id === 'export-form') return refreshExport(ev.target);
       if (form && form.id === 'dr-form') return readDoneReportForm(form);
       if (ev.target.id === 'f-tg-sync') {
         state.tg.sync = ev.target.value; // not remembered: a hidden filter would look like missing items

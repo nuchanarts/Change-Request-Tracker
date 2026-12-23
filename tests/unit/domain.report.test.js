@@ -100,3 +100,34 @@ describe('buildReport per platform', () => {
     expect(D.buildReport(rows, today, { sinceSeq: 7 })).not.toContain('แพลตฟอร์ม:');
   });
 });
+
+describe('buildReport for a closing period (user request 2026-12-23)', () => {
+  const range = { from: d(2026, 10, 1), to: d(2026, 11, 7) };
+  const text = D.buildReport(rows, today, { sinceSeq: 7, closedRange: range });
+
+  it('names the period in the title and counts what closed in it', () => {
+    expect(text).toContain('สรุปรายการขอแก้ไขโปรแกรม ช่วงวันที่ 1 ต.ค. 69 – 7 พ.ย. 69');
+    expect(text).not.toContain('ประจำเดือน');
+    expect(text).toContain('- ปิดงานในช่วงนี้ 2 ข้อ');
+    expect(text).not.toContain('ปิดงานในเดือนนี้');
+  });
+
+  it('lists the items closed in the period, oldest first', () => {
+    expect(text).toContain('7. รายการที่ปิดงานในช่วงนี้ จำนวน 2 ข้อ');
+    expect(text).toMatch(/- 2003 \[EHP\] งาน 3 — .+ 1 ต\.ค\. 69\n- 2001 \[EHP\] งาน 1 — .+ 5 พ\.ย\. 69/);
+  });
+
+  it('a monthly report has no period list', () => {
+    expect(D.buildReport(rows, today, {})).not.toContain('7. รายการที่ปิดงาน');
+  });
+});
+
+describe('reportPeriod', () => {
+  it('this week, last week, this month, last month', () => {
+    expect(D.reportPeriod('week', today)).toEqual({ from: d(2026, 11, 9), to: d(2026, 11, 15) });
+    expect(D.reportPeriod('lastweek', today)).toEqual({ from: d(2026, 11, 2), to: d(2026, 11, 8) });
+    expect(D.reportPeriod('month', today)).toEqual({ from: d(2026, 11, 1), to: d(2026, 11, 30) });
+    expect(D.reportPeriod('lastmonth', d(2026, 1, 5))).toEqual({ from: d(2025, 12, 1), to: d(2025, 12, 31) });
+    expect(D.reportPeriod('', today)).toBe(null);
+  });
+});

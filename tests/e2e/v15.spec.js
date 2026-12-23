@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
 import { open } from './helpers.js';
 
 test.describe('Navigation order, Taiga link, access admin (2026-11-11)', () => {
@@ -90,6 +91,18 @@ test.describe('Export summary', () => {
     await page.fill('#f-rep-since', '700');
     await page.locator('#f-rep-since').dispatchEvent('change');
     await expect(text).toHaveValue(/ตั้งแต่ลำดับ 701/);
+    // a week or a วันที่ปิดงาน range (user request 2026-12-23)
+    await page.locator('#f-rep-period').selectOption('lastweek');
+    await expect(page.locator('#rep-from')).not.toHaveValue('');
+    await expect(text).toHaveValue(/สรุปรายการขอแก้ไขโปรแกรม ช่วงวันที่ /);
+    await expect(text).toHaveValue(/7\. รายการที่ปิดงานในช่วงนี้ จำนวน \d+ ข้อ/);
+    await page.locator('#rep-from').fill('2020-01-01');
+    await expect(page.locator('#f-rep-period')).toHaveValue('custom');
+    await expect(text).toHaveValue(/ช่วงวันที่ 1 ม\.ค\. 63 – /);
+    await page.locator('#f-rep-period').selectOption('');
+    await expect(text).toHaveValue(/ประจำเดือน/);
+    const axe = await new AxeBuilder({ page }).include('#dialog').analyze();
+    expect(axe.violations.filter((v) => ['serious', 'critical'].includes(v.impact))).toEqual([]);
     await page.getByRole('button', { name: 'คัดลอกข้อความ' }).click();
     await expect(page.locator('.toast')).toContainText('คัดลอก');
   });

@@ -781,6 +781,9 @@
   dialog.export-dialog { width: min(760px, calc(100% - 32px)); max-width: none; }
   .export-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 10px; }
   @media (max-width: 640px) { .export-opts { grid-template-columns: 1fr; } }
+  .date-pair { display: flex; gap: 8px; }
+  .date-pair input { flex: 1; min-width: 0; }
+  .field-label { font-weight: 500; font-size: 14px; }
   .export-text { width: 100%; min-height: 320px; font-size: 14px; line-height: 1.6; background: var(--surface-2); }
 
   /* User menu (logout / switch account) */

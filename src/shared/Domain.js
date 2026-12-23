@@ -1103,7 +1103,20 @@ var Domain = (function () {
     var m = computeMetrics(rows, today);
     var lines = [];
     var month = THAI_MONTHS_LONG[today.m - 1] + ' ' + (today.y + 543);
-    lines.push('สรุปรายการขอแก้ไขโปรแกรม ประจำเดือน' + month);
+    // a closing period (user request 2026-12-23) replaces "this month" in the title and section 1
+    var period = opts.closedRange && opts.closedRange.from && opts.closedRange.to ? opts.closedRange : null;
+    var closedIn = period
+      ? rows
+          .filter(function (r) {
+            return !r.isOpen && r.doneDate && r.doneDate.date && inRange(r.doneDate.date, period);
+          })
+          .sort(function (a, b) {
+            return compareDate(a.doneDate.date, b.doneDate.date) || (a.seq || 0) - (b.seq || 0);
+          })
+      : [];
+    lines.push(
+      'สรุปรายการขอแก้ไขโปรแกรม ' + (period ? 'ช่วงวันที่ ' + thaiRange(period) : 'ประจำเดือน' + month),
+    );
     if (opts.platform) lines.push('แพลตฟอร์ม: ' + opts.platform);
     if (opts.pm) lines.push('PM ผู้รับผิดชอบ: ' + opts.pm);
     lines.push('ข้อมูล ณ วันที่ ' + today.d + ' ' + THAI_MONTHS[today.m - 1] + ' ' + (today.y + 543));
@@ -1146,7 +1159,11 @@ var Domain = (function () {
         byKind(CANCELLED),
     );
     lines.push('- คงเหลือรอแก้ไข ' + m.openCount + ' ข้อ (เกินกำหนด ' + m.overdueCount + ' ข้อ)');
-    lines.push('- ปิดงานในเดือนนี้ ' + m.closedThisMonth.count + ' ข้อ');
+    lines.push(
+      period
+        ? '- ปิดงานในช่วงนี้ ' + closedIn.length + ' ข้อ'
+        : '- ปิดงานในเดือนนี้ ' + m.closedThisMonth.count + ' ข้อ',
+    );
     lines.push('');
 
     var week = weekRange(today);
@@ -1203,7 +1220,36 @@ var Domain = (function () {
     m.byDeveloper.forEach(function (p) {
       lines.push('- ' + p.name + ': ' + p.open + (p.overdue ? ' (เกินกำหนด ' + p.overdue + ')' : ''));
     });
+    if (period) {
+      lines.push('');
+      lines.push('7. รายการที่ปิดงานในช่วงนี้ จำนวน ' + closedIn.length + ' ข้อ');
+      closedIn.forEach(function (r) {
+        lines.push(
+          '- ' +
+            itemRef(r) +
+            (clean(r.platform) ? ' [' + clean(r.platform) + ']' : '') +
+            ' ' +
+            clean(r.detail).replace(/\s+/g, ' ') +
+            ' — ' +
+            statusLabel(r.status) +
+            ' ' +
+            formatThai(r.doneDate.date),
+        );
+      });
+    }
     return lines.join('\n');
+  }
+
+  /**
+   * A closing period for the text report: 'week' | 'lastweek' | 'month' | 'lastmonth'; anything else = none.
+   * @param {string} kind @param {SheetDate} today @returns {{from:SheetDate,to:SheetDate}|null}
+   */
+  function reportPeriod(kind, today) {
+    if (kind === 'week') return weekRange(today);
+    if (kind === 'lastweek') return weekRange(addDays(today, -7));
+    if (kind === 'month') return monthRange(today);
+    if (kind === 'lastmonth') return monthRange(addDays({ y: today.y, m: today.m, d: 1 }, -1));
+    return null;
   }
 
   // ---------------------------------------------------------------- monitor charts (2026-11-20)
@@ -2491,6 +2537,7 @@ var Domain = (function () {
     countSeq: countSeq,
     detectIssues: detectIssues,
     applyFilters: applyFilters,
+    reportPeriod: reportPeriod,
     computeMetrics: computeMetrics,
     pmBreakdown: pmBreakdown,
     pmTeams: pmTeams,
