@@ -1709,7 +1709,8 @@ var Domain = (function () {
   /**
    * What changed on one day (sheet via _app_log, Taiga via the bot's log) and so far this week (Monday..date).
    * Changes typed straight into the sheet are not in _app_log; they show only through วันที่เสร็จ.
-   * @param {{date:SheetDate, rows:any[], log:any[], taiga:any[]}} o
+   * `who` keeps only those people's changes (user request 2026-12-23); `users` is everyone with a change this week.
+   * @param {{date:SheetDate, rows:any[], log:any[], taiga:any[], who?:string[]}} o
    */
   function dailyReport(o) {
     var day = o.date;
@@ -1775,6 +1776,18 @@ var Domain = (function () {
     events.sort(function (a, b) {
       return compareDate(a.date, b.date) || (a.hm < b.hm ? -1 : a.hm > b.hm ? 1 : a.order - b.order);
     });
+    /** @type {string[]} */
+    var users = [];
+    events.forEach(function (e) {
+      if (e.who && users.indexOf(e.who) === -1 && inRange(e.date, week)) users.push(e.who);
+    });
+    users.sort();
+    var who = (o.who || []).map(clean).filter(Boolean);
+    if (who.length) {
+      events = events.filter(function (e) {
+        return who.indexOf(e.who) !== -1;
+      });
+    }
     /** @param {any[]} list */
     function group(list) {
       /** @type {Object<string, any>} */
@@ -1833,9 +1846,12 @@ var Domain = (function () {
     inWeek.forEach(function (e) {
       if (e.closed) addClosed(bySeq[e.seq]);
     });
-    o.rows.forEach(function (r) {
-      if (r.seq !== null && r.doneDate && inRange(r.doneDate.date, week)) addClosed(r);
-    });
+    // a วันที่เสร็จ has no user: it counts only when everyone is reported
+    if (!who.length) {
+      o.rows.forEach(function (r) {
+        if (r.seq !== null && r.doneDate && inRange(r.doneDate.date, week)) addClosed(r);
+      });
+    }
     closed.sort(function (a, b) {
       return a.seq - b.seq;
     });
@@ -1844,6 +1860,8 @@ var Domain = (function () {
     };
     return {
       date: day,
+      users: users,
+      who: who,
       day: {
         items: items,
         counts: {
@@ -1890,6 +1908,7 @@ var Domain = (function () {
     L.push('📋 สรุปรายงานประจำวัน');
     L.push('วันที่ปฏิบัติงาน : ' + formatThaiLong(rep.date));
     if (opts.reporter) L.push('ผู้รายงาน : ' + opts.reporter);
+    if (rep.who && rep.who.length) L.push('ผู้ใช้ : ' + rep.who.join(', '));
     L.push('');
     L.push('สรุปการดำเนินการ :');
     if (!c.items) L.push('- ไม่มีการเปลี่ยนแปลงในชีตหรือ Taiga ในวันนี้');

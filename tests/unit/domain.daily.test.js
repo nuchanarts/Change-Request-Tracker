@@ -178,3 +178,25 @@ describe('dailyReportText', () => {
     expect(text).toContain('ไม่มีการเปลี่ยนแปลงในชีตหรือ Taiga');
   });
 });
+
+describe('dailyReport per user (user request 2026-12-23)', () => {
+  it('lists who made changes this week, sheet and Taiga names, sorted', () => {
+    expect(rep().users).toEqual(['ริว', 'แก้ส'].sort());
+  });
+
+  it('keeps only the picked users’ changes', () => {
+    const r = D.dailyReport({ date: today, rows, log, taiga, who: ['ริว'] });
+    expect(r.day.items.map((x) => x.seq)).toEqual([688]);
+    expect(r.day.items[0].lines.map((l) => l.source)).toEqual(['taiga', 'taiga']);
+    expect(r.day.counts.sheet).toBe(0);
+    // a วันที่เสร็จ has no user, so only the picked users' closings count
+    expect(r.week.closed).toEqual([]);
+    expect(r.users).toEqual(['ริว', 'แก้ส'].sort()); // still offers everyone
+  });
+
+  it('names the picked users in the text', () => {
+    const r = D.dailyReport({ date: today, rows, log, taiga, who: ['ริว'] });
+    expect(D.dailyReportText(r, {})).toContain('ผู้ใช้ : ริว\n');
+    expect(D.dailyReportText(rep(), {})).not.toContain('ผู้ใช้ :');
+  });
+});

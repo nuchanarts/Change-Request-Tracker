@@ -1196,7 +1196,7 @@
 
     // ------------------------------------------------------------------ daily report (2026-11-26)
 
-    var daily = { date: null, seq: 0 }; // seq: only the newest answer is drawn
+    var daily = { date: null, seq: 0, who: [], data: null }; // seq: only the newest answer is drawn; data: its answer
     function openDaily() {
       daily.date = state.today;
       var dlg = document.getElementById('dialog');
@@ -1218,11 +1218,19 @@
           ta.value = res.message || 'โหลดข้อมูลไม่สำเร็จ ลองใหม่อีกครั้ง';
           return;
         }
-        // the log holds this sheet's ลำดับ only, so match it to this sheet's rows (EHPv2 rows have their own ลำดับ)
-        var own = state.rows.filter(function (x) { return x.src === APP; });
-        var rep = D.dailyReport({ date: day, rows: own, log: res.data.log, taiga: res.data.taiga });
-        ta.value = D.dailyReportText(rep, { reporter: state.myName(), today: state.today, rows: own });
+        daily.data = res.data;
+        drawDaily(true);
       });
+    }
+    /** Build the text from the last answer; `chips` redraws the ผู้ใช้ picker too. @param {boolean} chips */
+    function drawDaily(chips) {
+      var ta = document.getElementById('daily-text');
+      if (!ta || !daily.data) return;
+      // the log holds this sheet's ลำดับ only, so match it to this sheet's rows (EHPv2 rows have their own ลำดับ)
+      var own = state.rows.filter(function (x) { return x.src === APP; });
+      var rep = D.dailyReport({ date: daily.date, rows: own, log: daily.data.log, taiga: daily.data.taiga, who: daily.who });
+      if (chips) document.getElementById('daily-users').innerHTML = Views.dailyUsers(rep.users, daily.who);
+      ta.value = D.dailyReportText(rep, { reporter: state.myName(), today: state.today, rows: own });
     }
 
     /** Next report's "new items" start after the highest ลำดับ in this one. */
@@ -1529,6 +1537,11 @@
         if (!picked) return;
         daily.date = picked;
         return loadDaily();
+      }
+      if (ev.target.name === 'daily-who-pick') {
+        daily.who = Array.prototype.slice.call(document.querySelectorAll('input[name="daily-who-pick"]:checked')).map(function (x) { return x.value; });
+        document.getElementById('f-daily-who-value').value = daily.who.join(', ');
+        return drawDaily(false);
       }
       if (ev.target.id === 'f-taiga-sync' || ev.target.closest('.qs-taiga')) {
         // one remembered choice for the item form and the นักพัฒนา cards

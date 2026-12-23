@@ -1063,7 +1063,8 @@
       return '<h2>สรุปรายงานประจำวัน</h2>' +
         '<p class="muted" style="margin:4px 0 12px">รวมสิ่งที่เปลี่ยนในชีต (ผ่านแอปนี้) และใน Taiga ของวันที่เลือก พร้อมสรุปสะสมของสัปดาห์ คัดลอกไปวางในบล็อก LINE หรืออีเมลได้เลย แก้ข้อความเพิ่มได้ก่อนคัดลอก</p>' +
         '<div class="export-opts"><div class="field"><label for="daily-date">วันที่ปฏิบัติงาน</label>' +
-        '<input type="date" id="daily-date" value="' + esc(D.toIso(day)) + '" max="' + esc(D.toIso(state.today)) + '" /></div></div>' +
+        '<input type="date" id="daily-date" value="' + esc(D.toIso(day)) + '" max="' + esc(D.toIso(state.today)) + '" /></div>' +
+        '<div id="daily-users" class="field wide"></div></div>' +
         '<label class="sr-only" for="daily-text">ข้อความรายงานประจำวัน</label><textarea id="daily-text" class="export-text"></textarea>' +
         // the app sends nothing to BMS Life: it copies the text and opens the page; the person pastes it (2026-11-26)
         '<div class="daily-blog"><a class="btn blog-btn" href="' + BLOG_URL + '" target="_blank" rel="noopener" data-action="daily-blog">' +
@@ -1072,6 +1073,12 @@
         '<div class="dialog-actions"><button class="btn" value="close" data-action="export-close">ปิด</button>' +
         '<button type="button" class="btn" data-action="daily-download">' + UI.withIcon('download', 'ดาวน์โหลด .txt') + '</button>' +
         '<button type="button" class="btn primary" data-action="daily-copy">' + UI.withIcon('copy', 'คัดลอกข้อความ') + '</button></div>';
+    }
+
+    /** "ผู้ใช้" chips for the daily report: everyone with a change this week (user request 2026-12-23). */
+    function dailyUsers(users, picked) {
+      if (!users.length) return '';
+      return UI.multiPick({ name: 'daily-who', label: 'ผู้ใช้', options: users, value: picked.join(', '), wide: true, hint: 'เลือกได้หลายคน ถ้าไม่เลือกเลย = ทุกคน (ชื่อในชีตกับชื่อใน Taiga อาจต่างกัน เลือกทั้งสองชื่อได้)' });
     }
 
     // ------------------------------------------------------------------ Kanban (US8)
@@ -1259,6 +1266,6 @@
         '<button class="btn primary" data-action="tour-next" autofocus>' + (step === TOUR.length - 1 ? 'เริ่มใช้งาน' : 'ถัดไป') + '</button></div></div></div>';
     }
 
-    return { presenceWarn: presenceWarn, presenceList: presenceList, ITEM_COLS_DEFAULT: ITEM_COLS_DEFAULT, assign: assign, monitor: monitor, kanban: kanban, form: form, myWork: myWork, access: access, exportDialog: exportDialog, dailyDialog: dailyDialog, doneReport: doneReport, drQuery: drQuery, drReport: drReport, taigaRegister: taigaRegister, tgReport: tgReport, tgReview: tgReview, tgCompare: tgCompare, tgFormSync: tgFormSync, help: help, tour: tour, TOUR_STEPS: TOUR.length };
+    return { presenceWarn: presenceWarn, presenceList: presenceList, ITEM_COLS_DEFAULT: ITEM_COLS_DEFAULT, assign: assign, monitor: monitor, kanban: kanban, form: form, myWork: myWork, access: access, exportDialog: exportDialog, dailyDialog: dailyDialog, dailyUsers: dailyUsers, doneReport: doneReport, drQuery: drQuery, drReport: drReport, taigaRegister: taigaRegister, tgReport: tgReport, tgReview: tgReview, tgCompare: tgCompare, tgFormSync: tgFormSync, help: help, tour: tour, TOUR_STEPS: TOUR.length };
   })();
 </script>

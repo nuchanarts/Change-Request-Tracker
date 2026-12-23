@@ -55,6 +55,17 @@ test('a status change made today is in the daily report; copy and pick another d
   await expect(page.locator('.toast').last()).toContainText(/คัดลอก|Ctrl\+C/);
   await expect(page.locator('#dialog')).toBeVisible(); // still open: copy again if needed
 
+  // split by user (user request 2026-12-23): the one who changed it today is offered
+  const who = page.locator('input[name="daily-who-pick"]');
+  await expect(who.first()).toBeVisible();
+  const name = await who.first().getAttribute('value');
+  await who.first().check();
+  await expect(text(page)).toHaveValue(
+    new RegExp('ผู้ใช้ : ' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\n'),
+  );
+  await who.first().uncheck();
+  await expect(text(page)).not.toHaveValue(/ผู้ใช้ :/);
+
   // the day before: its own date, without today's sheet change
   const prev = await page.evaluate(() => {
     const D = window.Domain;
