@@ -89,3 +89,14 @@ describe('buildReport per PM', () => {
     expect(text).toContain('PM ผู้รับผิดชอบ: PM-A');
   });
 });
+
+describe('buildReport per platform', () => {
+  it('names the platforms in the header when the report is for some platforms', () => {
+    const text = D.buildReport(rows, today, { sinceSeq: 7, platform: 'EHP, INV' });
+    expect(text).toContain('แพลตฟอร์ม: EHP, INV\n');
+  });
+
+  it('has no platform line for every platform', () => {
+    expect(D.buildReport(rows, today, { sinceSeq: 7 })).not.toContain('แพลตฟอร์ม:');
+  });
+});

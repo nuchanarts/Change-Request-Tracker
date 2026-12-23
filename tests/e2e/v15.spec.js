@@ -80,6 +80,13 @@ test.describe('Export summary', () => {
     await expect(text).toHaveValue(new RegExp('PM ผู้รับผิดชอบ: ' + escapeRe(pms[0]) + '\n'));
     await picks.nth(1).check();
     await expect(text).toHaveValue(new RegExp('PM ผู้รับผิดชอบ: ' + escapeRe(pms.join(', ')) + '\n'));
+    // the report can be split by platform too (2026-12-23)
+    const plats = page.locator('input[name="rep-platform-pick"]');
+    const plat = await plats.first().getAttribute('value');
+    await plats.first().check();
+    await expect(text).toHaveValue(new RegExp('แพลตฟอร์ม: ' + escapeRe(plat) + '\n'));
+    await plats.first().uncheck();
+    await expect(text).not.toHaveValue(/แพลตฟอร์ม:/);
     await page.fill('#f-rep-since', '700');
     await page.locator('#f-rep-since').dispatchEvent('change');
     await expect(text).toHaveValue(/ตั้งแต่ลำดับ 701/);

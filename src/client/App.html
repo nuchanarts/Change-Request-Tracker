@@ -1139,15 +1139,23 @@
 
     function reportRows() {
       // several PMs can be picked (2026-11-11); none = everyone
-      return D.applyFilters(state.rows, { pm: D.splitPm(exportOpts.pm) });
+      // several platforms can be picked too (2026-12-23); none = every platform
+      return D.applyFilters(state.rows, { pm: D.splitPm(exportOpts.pm), platform: D.splitPm(exportOpts.platform) });
     }
     function reportText() {
-      return D.buildReport(reportRows(), state.today, { sinceSeq: exportOpts.since, pm: exportOpts.pm });
+      return D.buildReport(reportRows(), state.today, { sinceSeq: exportOpts.since, pm: exportOpts.pm, platform: exportOpts.platform });
+    }
+    /** The picked chips of a multi-pick field, in its option order. @param {HTMLFormElement} form @param {string} name @param {string[]} order */
+    function pickedValues(form, name, order) {
+      var picked = Array.prototype.slice.call(form.querySelectorAll('input[name="' + name + '-pick"]:checked')).map(function (x) { return x.value; });
+      var joined = D.joinPm(picked, order);
+      form.elements[name].value = joined;
+      return joined;
     }
     function openExport() {
       var saved = store(REPORT_KEY);
       // a PM-team filter opens the report with that team's PMs ticked
-      exportOpts = { pm: D.joinPm(D.pmOnly(D.pmFilter(state.filters.pm, state.options.pm || [])), state.options.pm), since: typeof saved === 'number' ? saved : null };
+      exportOpts = { pm: D.joinPm(D.pmOnly(D.pmFilter(state.filters.pm, state.options.pm || [])), state.options.pm), platform: state.filters.platform || '', since: typeof saved === 'number' ? saved : null };
       var dlg = document.getElementById('dialog');
       dlg.className = 'export-dialog';
       dlg.innerHTML = '<form id="export-form" method="dialog">' + Views.exportDialog(state, exportOpts, reportText()) + '</form>';
@@ -1156,9 +1164,8 @@
     function refreshExport() {
       var form = document.getElementById('export-form');
       var sinceRaw = form.elements['rep-since'].value.trim();
-      var picked = Array.prototype.slice.call(form.querySelectorAll('input[name="rep-pm-pick"]:checked')).map(function (x) { return x.value; });
-      exportOpts.pm = D.joinPm(picked, state.options.pm);
-      form.elements['rep-pm'].value = exportOpts.pm;
+      exportOpts.pm = pickedValues(form, 'rep-pm', state.options.pm);
+      exportOpts.platform = pickedValues(form, 'rep-platform', state.options.platform);
       exportOpts.since = /^\d+$/.test(sinceRaw) ? Number(sinceRaw) : null;
       document.getElementById('rep-text').value = reportText();
     }

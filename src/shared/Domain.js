@@ -1104,6 +1104,7 @@ var Domain = (function () {
     var lines = [];
     var month = THAI_MONTHS_LONG[today.m - 1] + ' ' + (today.y + 543);
     lines.push('สรุปรายการขอแก้ไขโปรแกรม ประจำเดือน' + month);
+    if (opts.platform) lines.push('แพลตฟอร์ม: ' + opts.platform);
     if (opts.pm) lines.push('PM ผู้รับผิดชอบ: ' + opts.pm);
     lines.push('ข้อมูล ณ วันที่ ' + today.d + ' ' + THAI_MONTHS[today.m - 1] + ' ' + (today.y + 543));
     lines.push('');
